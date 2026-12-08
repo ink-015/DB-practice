@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>学生管理 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <div class="breadcrumb">核心业务 / 学生管理</div>
+          <h1 class="page-title">学生管理</h1>
+          <p class="page-desc">维护学生基本资料，支持按学号、姓名、班级查询。</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="addBtn">+ 新增学生</button>
+      </div>
+
+      <!-- 查询区 -->
+      <form class="filter-bar" id="filterForm">
+        <div class="form-field">
+          <label for="keyword">学号 / 姓名</label>
+          <input type="text" id="keyword" name="keyword" placeholder="输入学号或姓名">
+        </div>
+        <div class="form-field">
+          <label for="collegeFilter">学院</label>
+          <select id="collegeFilter" name="college_id"><option value="">全部学院</option></select>
+        </div>
+        <div class="form-field">
+          <label for="majorFilter">专业</label>
+          <select id="majorFilter" name="major_id"><option value="">全部专业</option></select>
+        </div>
+        <div class="form-field">
+          <label for="classFilter">班级</label>
+          <select id="classFilter" name="class_id"><option value="">全部班级</option></select>
+        </div>
+        <div class="form-field" style="min-width:110px">
+          <label for="genderFilter">性别</label>
+          <select id="genderFilter" name="gender">
+            <option value="">全部</option>
+            <option value="男">男</option>
+            <option value="女">女</option>
+          </select>
+        </div>
+        <div class="btn-group">
+          <button type="submit" class="btn btn-primary">查询</button>
+          <button type="button" class="btn btn-default" id="resetBtn">重置</button>
+        </div>
+      </form>
+
+      <!-- 列表 -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">学生列表</h3>
+          <span class="text-muted" id="tableHint"></span>
+        </div>
+        <div class="card-body no-padding">
+          <div id="tableBox"></div>
+          <div id="pagerBox"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script>
+    (function () {
+      var ctx = Layout.init({ active: 'students', title: '学生管理' });
+      if (!ctx) return;
+
+      var state = { page: 1, page_size: APP_CONFIG.PAGE_SIZE };
+      var tableBox = document.getElementById('tableBox');
+      var pagerBox = document.getElementById('pagerBox');
+      var filterForm = document.getElementById('filterForm');
+
+      var collegeSel = document.getElementById('collegeFilter');
+      var majorSel = document.getElementById('majorFilter');
+      var classSel = document.getElementById('classFilter');
+
+      var collegesCache = [], majorsCache = [], classesCache = [];
+
+      /* ---------- 加载下拉选项 ---------- */
+
+      function loadOptions() {
+        return Promise.all([
+          Api.listColleges(),
+          Api.listMajors(),
+          Api.listClasses()
+        ]).then(function (res) {
+          collegesCache = res[0];
+          majorsCache = res[1];
+          classesCache = res[2];
+
+          UI.fillSelect(collegeSel, collegesCache, { placeholder: '全部学院' });
+          UI.fillSelect(majorSel, majorsCache, { placeholder: '全部专业' });
+          UI.fillSelect(classSel, classesCache, { placeholder: '全部班级' });
+        });
+      }
+
+      // 学院 -> 专业联动
+      collegeSel.addEventListener('change', function () {
+        var cid = collegeSel.value;
+        var majors = cid ? majorsCache.filter(function (m) { return String(m.college_id) === cid; }) : majorsCache;
+        var classes = cid
+          ? classesCache.filter(function (c) { return String(c.college_id) === cid; })
+          : classesCache;
+        UI.fillSelect(majorSel, majors, { placeholder: '全部专业' });
+        UI.fillSelect(classSel, classes, { placeholder: '全部班级' });
+      });
+
+      // 专业 -> 班级联动
+      majorSel.addEventListener('change', function () {
+        var mid = majorSel.value;
+        var classes = mid ? classesCache.filter(function (c) { return String(c.major_id) === mid; }) : classesCache;
+        UI.fillSelect(classSel, classes, { placeholder: '全部班级' });
+      });
+
+      /* ---------- 查询参数 ---------- */
+
+      function currentParams() {
+        return {
+          page: state.page,
+          page_size: state.page_size,
+          keyword: document.getElementById('keyword').value.trim(),
+          college_id: collegeSel.value,
+          major_id: majorSel.value,
+          class_id: classSel.value,
+          gender: document.getElementById('genderFilter').value
+        };
+      }
+
+      /* ---------- 加载列表 ---------- */
+
+      function load() {
+        UI.renderLoading(tableBox, '正在加载学生数据…');
+        pagerBox.innerHTML = '';
+        Api.listStudents(currentParams()).then(function (meta) {
+          document.getElementById('tableHint').textContent = '共 ' + meta.total + ' 名学生';
+          renderRows(meta.items);
+          UI.renderPagination(pagerBox, meta, function (p) {
+            state.page = p;
+            load();
+          });
+        }).catch(function (e) {
+          UI.renderError(tableBox, e.message, load);
+        });
+      }
+
+      function renderRows(rows) {
+        currentRows = {};
+        rows.forEach(function (r) { currentRows[r.id] = r; });
+        UI.renderTable(tableBox, [
+          { key: 'student_no', title: '学号', className: 'mono', width: '110px' },
+          { key: 'name', title: '姓名', width: '90px' },
+          { key: 'gender', title: '性别', align: 'center', width: '56px' },
+          { key: 'college_name', title: '学院' },
+          { key: 'major_name', title: '专业' },
+          { key: 'class_name', title: '班级' },
+          { key: 'phone', title: '联系方式', className: 'mono' },
+          {
+            key: 'enrollment_count', title: '选课数', align: 'center', width: '70px',
+            render: function (r) {
+              return r.enrollment_count > 0
+                ? '<span class="tag tag-primary">' + r.enrollment_count + '</span>'
+                : '<span class="text-muted">0</span>';
+            }
+          },
+          {
+            key: 'op', title: '操作', align: 'center', className: 'actions',
+            render: function (r) {
+              return '<div class="btn-group">' +
+                '<button class="btn btn-link" data-act="edit" data-id="' + r.id + '">编辑</button>' +
+                '<button class="btn btn-link text-danger" data-act="delete" data-id="' + r.id + '">删除</button>' +
+              '</div>';
+            }
+          }
+        ], rows, { emptyTitle: '没有符合条件的学生' });
+      }
+
+      /* ---------- 新增 / 编辑弹窗 ---------- */
+
+      function studentFormHtml(row) {
+        row = row || {};
+        var classOpts = classesCache.map(function (c) {
+          var sel = row.class_id && +row.class_id === c.id ? ' selected' : '';
+          return '<option value="' + c.id + '"' + sel + '>' +
+                 UI.esc(c.college_name + ' / ' + c.major_name + ' / ' + c.name) + '</option>';
+        }).join('');
+
+        return '' +
+          '<form id="studentForm" novalidate>' +
+            '<div class="form-grid">' +
+              '<div class="form-field">' +
+                '<label>学号<span class="req">*</span></label>' +
+                '<input type="text" name="student_no" value="' + UI.esc(row.student_no || '') + '" ' +
+                  'placeholder="如 20220101" data-rule="required" data-label="学号">' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>姓名<span class="req">*</span></label>' +
+                '<input type="text" name="name" value="' + UI.esc(row.name || '') + '" ' +
+                  'placeholder="请输入姓名" data-rule="required" data-label="姓名">' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>性别</label>' +
+                '<select name="gender">' +
+                  '<option value="男"' + (row.gender === '女' ? '' : ' selected') + '>男</option>' +
+                  '<option value="女"' + (row.gender === '女' ? ' selected' : '') + '>女</option>' +
+                '</select>' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>联系方式</label>' +
+                '<input type="tel" name="phone" value="' + UI.esc(row.phone || '') + '" ' +
+                  'placeholder="11 位手机号" data-rule="phone" data-label="联系方式">' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field full">' +
+                '<label>所属班级<span class="req">*</span></label>' +
+                '<select name="class_id" data-rule="required" data-label="所属班级">' +
+                  '<option value="">请选择班级</option>' + classOpts +
+                '</select>' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>入学日期</label>' +
+                '<input type="date" name="enroll_date" value="' + UI.esc((row.enroll_date || '').slice(0, 10)) + '">' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>状态</label>' +
+                '<select name="status">' +
+                  ['在读', '休学', '毕业'].map(function (s) {
+                    return '<option value="' + s + '"' + (row.status === s ? ' selected' : '') + '>' + s + '</option>';
+                  }).join('') +
+                '</select>' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+            '</div>' +
+            '<div id="formAlert"></div>' +
+          '</form>';
+      }
+
+      function openForm(row) {
+        var editing = !!row;
+        var modal = UI.openModal({
+          title: editing ? '编辑学生 - ' + row.name : '新增学生',
+          body: studentFormHtml(row),
+          buttons: [
+            { text: '取消', className: 'btn-default' },
+            {
+              text: editing ? '保存修改' : '确认新增',
+              className: 'btn-primary',
+              autoClose: false,
+              onClick: function (close, btn) {
+                var form = document.getElementById('studentForm');
+                var alertEl = document.getElementById('formAlert');
+                alertEl.innerHTML = '';
+                var check = UI.validateForm(form);
+                if (!check.valid) return false;
+
+                var payload = {
+                  student_no: form.elements.student_no.value.trim(),
+                  name: form.elements.name.value.trim(),
+                  gender: form.elements.gender.value,
+                  phone: form.elements.phone.value.trim(),
+                  class_id: form.elements.class_id.value,
+                  enroll_date: form.elements.enroll_date.value,
+                  status: form.elements.status.value
+                };
+
+                btn.disabled = true;
+                btn.textContent = '提交中…';
+
+                var req = editing
+                  ? Api.updateStudent(row.id, payload)
+                  : Api.createStudent(payload);
+
+                req.then(function () {
+                  UI.toast(editing ? '学生信息已更新' : '学生添加成功', 'success');
+                  close();
+                  load();
+                }).catch(function (err) {
+                  alertEl.innerHTML = '<div class="alert alert-danger mt-16">' + UI.esc(err.message) + '</div>';
+                  btn.disabled = false;
+                  btn.textContent = editing ? '保存修改' : '确认新增';
+                });
+                return false;
+              }
+            }
+          ]
+        });
+        return modal;
+      }
+
+      /* ---------- 删除 ---------- */
+
+      function removeStudent(id) {
+        var row = currentRows[id];
+        var name = row ? row.name : '';
+        var count = row ? row.enrollment_count : 0;
+
+        var msg = count > 0
+          ? '学生 <b>' + UI.esc(name) + '</b> 存在 <b>' + count + '</b> 条选课/成绩记录。<br>' +
+            '直接删除会造成关联数据丢失，系统会先拒绝删除。<br>是否连同这些记录一起删除？'
+          : '确定要删除学生 <b>' + UI.esc(name) + '</b> 吗？此操作不可恢复。';
+
+        UI.confirm({
+          title: '删除学生',
+          html: msg,
+          okText: count > 0 ? '连同记录一起删除' : '确认删除',
+          danger: true
+        }).then(function (yes) {
+          if (!yes) return;
+          // 先按正常规则删除；若因关联数据被拒绝，再询问是否强制删除
+          Api.deleteStudent(id).then(function () {
+            UI.toast('学生已删除', 'success');
+            load();
+          }).catch(function (err) {
+            if (err.status === 409 && count > 0) {
+              UI.confirm({
+                title: '存在关联数据',
+                html: UI.esc(err.message) + '<br><br>是否连同该学生的选课与成绩记录一起删除？',
+                okText: '强制删除',
+                danger: true
+              }).then(function (force) {
+                if (!force) return;
+                Api.deleteStudent(id, true).then(function () {
+                  UI.toast('已删除学生及其关联记录', 'success');
+                  load();
+                }).catch(function (e2) { UI.toast(e2.message, 'error'); });
+              });
+            } else {
+              UI.toast(err.message, 'error');
+            }
+          });
+        });
+      }
+
+      /* ---------- 事件绑定 ---------- */
+
+      var currentRows = {};
+
+      tableBox.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        var id = +btn.getAttribute('data-id');
+        var act = btn.getAttribute('data-act');
+        if (act === 'edit') {
+          openForm(currentRows[id]);
+        } else if (act === 'delete') {
+          removeStudent(id);
+        }
+      });
+
+      document.getElementById('addBtn').addEventListener('click', function () { openForm(null); });
+
+      filterForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        state.page = 1;
+        load();
+      });
+
+      document.getElementById('resetBtn').addEventListener('click', function () {
+        filterForm.reset();
+        UI.fillSelect(majorSel, majorsCache, { placeholder: '全部专业' });
+        UI.fillSelect(classSel, classesCache, { placeholder: '全部班级' });
+        state.page = 1;
+        load();
+      });
+
+      // 输入即查询（防抖）
+      var timer = null;
+      document.getElementById('keyword').addEventListener('input', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () { state.page = 1; load(); }, 350);
+      });
+
+      /* ---------- 启动 ---------- */
+
+      loadOptions().then(load).catch(function (e) {
+        UI.toast('初始化失败：' + e.message, 'error');
+      });
+    })();
+  </script>
+</body>
+</html>

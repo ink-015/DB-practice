@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>统计分析 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <div class="breadcrumb">数据与账户 / 统计分析</div>
+          <h1 class="page-title">统计分析</h1>
+          <p class="page-desc">全部图表数据来自数据库实时统计，可与 SQL 查询结果核对。</p>
+        </div>
+        <button type="button" class="btn btn-default" id="refreshBtn">刷新数据</button>
+      </div>
+
+      <!-- 统计口径说明 -->
+      <div class="alert alert-info">
+        <b>统计口径说明：</b>
+        总评成绩 = 平时分 × 40% + 考试分 × 60%；
+        及格线为 60 分；
+        成绩分段按 90~100 优秀、80~89 良好、70~79 中等、60~69 及格、0~59 不及格划分；
+        排名按学生所选课程的平均总评成绩降序排列。
+      </div>
+
+      <!-- 全局筛选 -->
+      <form class="filter-bar" id="filterForm">
+        <div class="form-field">
+          <label for="semesterFilter">学期</label>
+          <select id="semesterFilter"><option value="">全部学期</option></select>
+        </div>
+        <div class="form-field">
+          <label for="classFilter">班级</label>
+          <select id="classFilter"><option value="">全部班级</option></select>
+        </div>
+        <div class="form-field">
+          <label for="courseFilter">课程</label>
+          <select id="courseFilter"><option value="">全部课程</option></select>
+        </div>
+        <div class="btn-group">
+          <button type="submit" class="btn btn-primary">应用筛选</button>
+          <button type="button" class="btn btn-default" id="resetBtn">重置</button>
+        </div>
+      </form>
+
+      <!-- 关键指标 -->
+      <div class="stat-grid" id="statGrid">
+        <div class="stat-card stat-accent">
+          <div class="stat-label">统计成绩条数</div>
+          <div class="stat-value" id="stCount">—</div>
+          <div class="stat-foot">当前筛选范围内</div>
+        </div>
+        <div class="stat-card stat-accent success">
+          <div class="stat-label">平均总评</div>
+          <div class="stat-value" id="stAvg">—</div>
+          <div class="stat-foot">全部成绩均值</div>
+        </div>
+        <div class="stat-card stat-accent warning">
+          <div class="stat-label">最高分</div>
+          <div class="stat-value" id="stMax">—</div>
+          <div class="stat-foot">单条成绩最高值</div>
+        </div>
+        <div class="stat-card stat-accent danger">
+          <div class="stat-label">最低分</div>
+          <div class="stat-value" id="stMin">—</div>
+          <div class="stat-foot">单条成绩最低值</div>
+        </div>
+        <div class="stat-card stat-accent success">
+          <div class="stat-label">及格率</div>
+          <div class="stat-value" id="stPass">—</div>
+          <div class="stat-foot">总评 ≥ 60 分占比</div>
+        </div>
+      </div>
+
+      <!-- 基础统计：学生人数 -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">基础统计 · 学生人数分布</h3>
+          <div class="btn-group" id="countByGroup">
+            <button type="button" class="btn btn-sm btn-primary" data-by="college">按学院</button>
+            <button type="button" class="btn btn-sm btn-default" data-by="major">按专业</button>
+            <button type="button" class="btn btn-sm btn-default" data-by="class">按班级</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="chart-box" id="countChart"></div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <!-- 特色分析 1：成绩分段分布 -->
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">特色分析 ① · 成绩分段分布</h3>
+          </div>
+          <div class="card-body">
+            <div class="chart-box" id="distChart"></div>
+          </div>
+        </div>
+
+        <!-- 特色分析 2：课程平均分比较 -->
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">特色分析 ② · 课程平均分比较</h3>
+          </div>
+          <div class="card-body">
+            <div id="courseAvgChart"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 课程平均分明细表 -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">课程成绩明细<span class="card-subtitle">与上方图表数据一致</span></h3>
+        </div>
+        <div class="card-body no-padding">
+          <div id="courseTable"></div>
+        </div>
+      </div>
+
+      <!-- 成绩排名 -->
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">成绩排名<span class="card-subtitle">按学生平均总评降序</span></h3>
+          <div class="btn-group">
+            <label class="text-secondary" style="font-size:13px;margin-right:6px">显示前</label>
+            <select id="rankLimit" style="width:90px;height:30px">
+              <option value="10">10 名</option>
+              <option value="20" selected>20 名</option>
+              <option value="50">50 名</option>
+            </select>
+          </div>
+        </div>
+        <div class="card-body no-padding">
+          <div id="rankTable"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script>
+    (function () {
+      var ctx = Layout.init({ active: 'stats', title: '统计分析' });
+      if (!ctx) return;
+
+      var countBy = 'college';
+
+      function filters() {
+        return {
+          semester_id: document.getElementById('semesterFilter').value,
+          class_id: document.getElementById('classFilter').value,
+          course_id: document.getElementById('courseFilter').value
+        };
+      }
+
+      function setText(id, v) { document.getElementById(id).textContent = v; }
+
+      /* ---------- 加载筛选项 ---------- */
+
+      function loadOptions() {
+        return Promise.all([
+          Api.listSemesters(),
+          Api.listClasses(),
+          Api.listCourses({ page: 1, page_size: 999 })
+        ]).then(function (res) {
+          UI.fillSelect(document.getElementById('semesterFilter'), res[0], { placeholder: '全部学期' });
+          UI.fillSelect(document.getElementById('classFilter'), res[1], { placeholder: '全部班级' });
+          UI.fillSelect(document.getElementById('courseFilter'), res[2].items, { placeholder: '全部课程' });
+        });
+      }
+
+      /* ---------- 关键指标（基于筛选后的成绩） ---------- */
+
+      function loadSummary() {
+        return Api.listGrades(Object.assign({ page: 1, page_size: 9999, only_graded: '1' }, filters()))
+          .then(function (meta) {
+            var scores = meta.items.map(function (r) { return r.total_score; });
+            if (!scores.length) {
+              ['stCount', 'stAvg', 'stMax', 'stMin', 'stPass'].forEach(function (id) { setText(id, '—'); });
+              return;
+            }
+            var sum = scores.reduce(function (a, b) { return a + b; }, 0);
+            var pass = scores.filter(function (s) { return s >= 60; }).length;
+            setText('stCount', scores.length);
+            setText('stAvg', Math.round(sum / scores.length * 10) / 10);
+            setText('stMax', Math.max.apply(null, scores));
+            setText('stMin', Math.min.apply(null, scores));
+            setText('stPass', Math.round(pass / scores.length * 1000) / 10 + '%');
+          });
+      }
+
+      /* ---------- 基础统计：人数分布 ---------- */
+
+      function loadCount() {
+        var box = document.getElementById('countChart');
+        UI.renderLoading(box, '统计加载中…');
+        Api.studentCount({ by: countBy }).then(function (rows) {
+          if (countBy === 'class') {
+            UI.hBarChart(box, rows.map(function (r) { return { label: r.label, value: r.value }; }),
+              { unit: ' 人', color: '#2563eb' });
+          } else {
+            UI.barChart(box, rows, { height: 280 });
+          }
+        }).catch(function (e) { UI.renderError(box, e.message, loadCount); });
+      }
+
+      /* ---------- 特色分析 1：成绩分段 ---------- */
+
+      function loadDistribution() {
+        var box = document.getElementById('distChart');
+        UI.renderLoading(box, '统计加载中…');
+        Api.gradeDistribution(filters()).then(function (d) {
+          var colors = ['#2563eb', '#16a34a', '#d97706', '#f59e0b', '#dc2626'];
+          var data = d.bands.map(function (b, i) {
+            return { label: b.label, value: b.value, color: colors[i] };
+          });
+          UI.donutChart(box, data, { centerLabel: '成绩条数' });
+        }).catch(function (e) { UI.renderError(box, e.message, loadDistribution); });
+      }
+
+      /* ---------- 特色分析 2：课程平均分 ---------- */
+
+      function loadCourseAvg() {
+        var box = document.getElementById('courseAvgChart');
+        var tableBox = document.getElementById('courseTable');
+        UI.renderLoading(box, '统计加载中…');
+        UI.renderLoading(tableBox, '加载中…');
+        Api.courseAverage(filters()).then(function (rows) {
+          UI.hBarChart(box, rows.map(function (r) { return { label: r.label, value: r.avg }; }),
+            { unit: ' 分', color: '#16a34a' });
+
+          UI.renderTable(tableBox, [
+            { key: 'label', title: '课程名称' },
+            { key: 'count', title: '成绩条数', align: 'center', width: '100px' },
+            { key: 'avg', title: '平均分', align: 'num', width: '90px', render: function (r) { return UI.scoreCell(r.avg); } },
+            { key: 'max', title: '最高分', align: 'num', width: '90px' },
+            { key: 'min', title: '最低分', align: 'num', width: '90px' },
+            {
+              key: 'pass_rate', title: '及格率', align: 'num', width: '100px',
+              render: function (r) {
+                var cls = r.pass_rate >= 90 ? 'text-success' : (r.pass_rate < 60 ? 'text-danger' : '');
+                return '<span class="' + cls + '">' + r.pass_rate + '%</span>';
+              }
+            }
+          ], rows, { emptyTitle: '当前筛选范围内暂无成绩数据' });
+        }).catch(function (e) {
+          UI.renderError(box, e.message, loadCourseAvg);
+          UI.renderError(tableBox, e.message, loadCourseAvg);
+        });
+      }
+
+      /* ---------- 成绩排名 ---------- */
+
+      function loadRanking() {
+        var box = document.getElementById('rankTable');
+        UI.renderLoading(box, '排名计算中…');
+        Api.gradeRanking(Object.assign({ limit: document.getElementById('rankLimit').value }, filters()))
+          .then(function (d) {
+            UI.renderTable(box, [
+              {
+                key: 'rank', title: '名次', align: 'center', width: '70px',
+                render: function (r) {
+                  if (r.rank <= 3) {
+                    var colors = ['#f59e0b', '#94a3b8', '#d97706'];
+                    return '<span class="tag" style="background:' + colors[r.rank - 1] + ';color:#fff;font-weight:700">' +
+                           r.rank + '</span>';
+                  }
+                  return r.rank;
+                }
+              },
+              { key: 'student_no', title: '学号', className: 'mono', width: '120px' },
+              { key: 'student_name', title: '姓名', width: '100px' },
+              { key: 'class_name', title: '班级' },
+              { key: 'course_count', title: '课程数', align: 'center', width: '80px' },
+              { key: 'total_score', title: '总分', align: 'num', width: '90px' },
+              { key: 'avg_score', title: '平均分', align: 'num', width: '90px', render: function (r) { return UI.scoreCell(r.avg_score); } },
+              { key: 'gpa', title: '绩点', align: 'num', width: '80px' },
+              { key: 'level', title: '等级', align: 'center', width: '90px', render: function (r) { return UI.scoreTag(r.avg_score); } }
+            ], d.items, { emptyTitle: '当前筛选范围内暂无成绩数据' });
+          })
+          .catch(function (e) { UI.renderError(box, e.message, loadRanking); });
+      }
+
+      function loadAll() {
+        loadSummary();
+        loadCount();
+        loadDistribution();
+        loadCourseAvg();
+        loadRanking();
+      }
+
+      /* ---------- 事件 ---------- */
+
+      document.getElementById('countByGroup').addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-by]');
+        if (!btn) return;
+        countBy = btn.getAttribute('data-by');
+        UI.$$('#countByGroup .btn').forEach(function (b) {
+          b.className = 'btn btn-sm ' + (b.getAttribute('data-by') === countBy ? 'btn-primary' : 'btn-default');
+        });
+        loadCount();
+      });
+
+      document.getElementById('filterForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        loadAll();
+      });
+
+      document.getElementById('resetBtn').addEventListener('click', function () {
+        document.getElementById('filterForm').reset();
+        loadAll();
+      });
+
+      document.getElementById('rankLimit').addEventListener('change', loadRanking);
+      document.getElementById('refreshBtn').addEventListener('click', function () {
+        loadAll();
+        UI.toast('数据已刷新', 'success');
+      });
+
+      loadOptions().then(loadAll).catch(function (e) {
+        UI.toast('初始化失败：' + e.message, 'error');
+      });
+    })();
+  </script>
+</body>
+</html>

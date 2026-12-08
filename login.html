@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="logo-lg">学</div>
+        <h1>学生管理系统</h1>
+        <p>请使用您的账号登录</p>
+      </div>
+
+      <div id="formAlert"></div>
+
+      <form class="auth-form" id="loginForm" novalidate>
+        <div class="form-field">
+          <label for="username">账号<span class="req">*</span></label>
+          <input type="text" id="username" name="username" placeholder="请输入账号"
+                 autocomplete="username" data-rule="required" data-label="账号">
+          <div class="field-error"></div>
+        </div>
+
+        <div class="form-field">
+          <label for="password">密码<span class="req">*</span></label>
+          <input type="password" id="password" name="password" placeholder="请输入密码"
+                 autocomplete="current-password" data-rule="required" data-label="密码">
+          <div class="field-error"></div>
+        </div>
+
+        <div class="checkbox-row">
+          <label><input type="checkbox" id="remember"> 记住账号</label>
+          <a href="register.html">没有账号？去注册</a>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" id="submitBtn">登 录</button>
+      </form>
+
+      <div class="auth-foot" id="mockHint"></div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script>
+    (function () {
+      var form = document.getElementById('loginForm');
+      var alertBox = document.getElementById('formAlert');
+      var submitBtn = document.getElementById('submitBtn');
+      var usernameInput = document.getElementById('username');
+      var remember = document.getElementById('remember');
+
+      // 记住的账号回填
+      var saved = localStorage.getItem('sms_remember_user');
+      if (saved) { usernameInput.value = saved; remember.checked = true; }
+
+      // 模拟模式给出演示账号提示
+      if (Api.isMock()) {
+        document.getElementById('mockHint').innerHTML =
+          '当前为模拟数据模式，演示账号：<b>admin</b> / <b>admin123</b>';
+      }
+
+      function showAlert(msg, type) {
+        alertBox.innerHTML = msg ? '<div class="alert alert-' + (type || 'danger') + '">' + UI.esc(msg) + '</div>' : '';
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        showAlert('');
+        var check = UI.validateForm(form);
+        if (!check.valid) return;
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = '登录中…';
+
+        Api.login(usernameInput.value.trim(), document.getElementById('password').value)
+          .then(function () {
+            if (remember.checked) localStorage.setItem('sms_remember_user', usernameInput.value.trim());
+            else localStorage.removeItem('sms_remember_user');
+            UI.toast('登录成功，正在进入系统…', 'success');
+            var redirect = new URLSearchParams(location.search).get('redirect');
+            setTimeout(function () {
+              location.href = redirect && /^[\w.-]+\.html$/.test(redirect) ? redirect : 'index.html';
+            }, 500);
+          })
+          .catch(function (err) {
+            showAlert(err.message || '登录失败，请重试');
+            submitBtn.disabled = false;
+            submitBtn.textContent = '登 录';
+          });
+      });
+
+      // 回车提交
+      form.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target.tagName === 'INPUT') {
+          e.preventDefault();
+          form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit'));
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

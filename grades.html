@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>成绩管理 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <div class="breadcrumb">核心业务 / 成绩管理</div>
+          <h1 class="page-title">成绩管理</h1>
+          <p class="page-desc">针对选课记录录入与修改成绩。总评 = 平时分 × 40% + 考试分 × 60%，分数范围 0~100。</p>
+        </div>
+      </div>
+
+      <form class="filter-bar" id="filterForm">
+        <div class="form-field">
+          <label for="keyword">学号 / 姓名</label>
+          <input type="text" id="keyword" placeholder="输入学号或姓名">
+        </div>
+        <div class="form-field">
+          <label for="classFilter">班级</label>
+          <select id="classFilter"><option value="">全部班级</option></select>
+        </div>
+        <div class="form-field">
+          <label for="courseFilter">课程</label>
+          <select id="courseFilter"><option value="">全部课程</option></select>
+        </div>
+        <div class="form-field">
+          <label for="semesterFilter">学期</label>
+          <select id="semesterFilter"><option value="">全部学期</option></select>
+        </div>
+        <div class="form-field" style="min-width:130px">
+          <label for="gradedFilter">录入状态</label>
+          <select id="gradedFilter">
+            <option value="">全部</option>
+            <option value="1">已录入成绩</option>
+            <option value="0">未录入成绩</option>
+          </select>
+        </div>
+        <div class="form-field" style="min-width:100px">
+          <label for="minScore">最低分</label>
+          <input type="number" id="minScore" min="0" max="100" placeholder="0">
+        </div>
+        <div class="form-field" style="min-width:100px">
+          <label for="maxScore">最高分</label>
+          <input type="number" id="maxScore" min="0" max="100" placeholder="100">
+        </div>
+        <div class="btn-group">
+          <button type="submit" class="btn btn-primary">查询</button>
+          <button type="button" class="btn btn-default" id="resetBtn">重置</button>
+        </div>
+      </form>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">成绩列表</h3>
+          <span class="text-muted" id="tableHint"></span>
+        </div>
+        <div class="card-body no-padding">
+          <div id="tableBox"></div>
+          <div id="pagerBox"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script>
+    (function () {
+      var ctx = Layout.init({ active: 'grades', title: '成绩管理' });
+      if (!ctx) return;
+
+      var state = { page: 1, page_size: APP_CONFIG.PAGE_SIZE };
+      var tableBox = document.getElementById('tableBox');
+      var pagerBox = document.getElementById('pagerBox');
+      var currentRows = {};
+
+      var REGULAR_WEIGHT = 0.4;
+      var EXAM_WEIGHT = 0.6;
+
+      /* 成绩表格列定义（列表与按学生筛选共用） */
+      var GRADE_COLUMNS = [
+        { key: 'student_no', title: '学号', className: 'mono', width: '110px' },
+        { key: 'student_name', title: '姓名', width: '88px' },
+        { key: 'class_name', title: '班级' },
+        { key: 'course_name', title: '课程' },
+        { key: 'semester_name', title: '学期', width: '170px' },
+        {
+          key: 'regular_score', title: '平时分', align: 'num', width: '78px',
+          render: function (r) { return UI.scoreCell(r.regular_score); }
+        },
+        {
+          key: 'exam_score', title: '考试分', align: 'num', width: '78px',
+          render: function (r) { return UI.scoreCell(r.exam_score); }
+        },
+        {
+          key: 'total_score', title: '总评', align: 'num', width: '78px',
+          render: function (r) { return UI.scoreCell(r.total_score); }
+        },
+        {
+          key: 'level', title: '等级', align: 'center', width: '82px',
+          render: function (r) { return UI.scoreTag(r.total_score); }
+        },
+        {
+          key: 'op', title: '操作', align: 'center', className: 'actions',
+          render: function (r) {
+            return '<button class="btn btn-link" data-act="edit" data-id="' + r.id + '">' +
+                   (r.has_grade ? '修改成绩' : '录入成绩') + '</button>';
+          }
+        }
+      ];
+
+      function renderGradeRows(items, emptyTitle) {
+        currentRows = {};
+        items.forEach(function (r) { currentRows[r.id] = r; });
+        UI.renderTable(tableBox, GRADE_COLUMNS, items, { emptyTitle: emptyTitle || '没有符合条件的成绩记录' });
+      }
+
+      function loadOptions() {
+        return Promise.all([
+          Api.listClasses(),
+          Api.listCourses({ page: 1, page_size: 999 }),
+          Api.listSemesters()
+        ]).then(function (res) {
+          UI.fillSelect(document.getElementById('classFilter'), res[0], { placeholder: '全部班级' });
+          UI.fillSelect(document.getElementById('courseFilter'), res[1].items, { placeholder: '全部课程' });
+          UI.fillSelect(document.getElementById('semesterFilter'), res[2], { placeholder: '全部学期' });
+        });
+      }
+
+      function load() {
+        UI.renderLoading(tableBox, '正在加载成绩数据…');
+        pagerBox.innerHTML = '';
+        Api.listGrades({
+          page: state.page,
+          page_size: state.page_size,
+          keyword: document.getElementById('keyword').value.trim(),
+          class_id: document.getElementById('classFilter').value,
+          course_id: document.getElementById('courseFilter').value,
+          semester_id: document.getElementById('semesterFilter').value,
+          only_graded: document.getElementById('gradedFilter').value,
+          min_score: document.getElementById('minScore').value,
+          max_score: document.getElementById('maxScore').value
+        }).then(function (meta) {
+          document.getElementById('tableHint').textContent = '共 ' + meta.total + ' 条记录';
+          renderGradeRows(meta.items);
+          UI.renderPagination(pagerBox, meta, function (p) { state.page = p; load(); });
+        }).catch(function (e) { UI.renderError(tableBox, e.message, load); });
+      }
+
+      /* 录入 / 修改成绩弹窗 */
+      function openGradeForm(row) {
+        var body =
+          '<form id="gradeForm" novalidate>' +
+            '<div class="card mb-16" style="margin-bottom:16px">' +
+              '<div class="card-body" style="padding:14px 16px">' +
+                '<dl class="desc-list">' +
+                  '<dt>学生</dt><dd>' + UI.esc(row.student_no + ' ' + row.student_name) + '</dd>' +
+                  '<dt>班级</dt><dd>' + UI.esc(row.class_name) + '</dd>' +
+                  '<dt>课程</dt><dd>' + UI.esc(row.course_no + ' ' + row.course_name) + '（' + row.credit + ' 学分）</dd>' +
+                  '<dt>学期</dt><dd>' + UI.esc(row.semester_name) + '</dd>' +
+                '</dl>' +
+              '</div>' +
+            '</div>' +
+            '<div class="form-grid">' +
+              '<div class="form-field">' +
+                '<label>平时分<span class="req">*</span></label>' +
+                '<input type="number" name="regular_score" id="regularInput" min="0" max="100" step="1" ' +
+                  'value="' + UI.esc(row.regular_score === null ? '' : row.regular_score) + '" ' +
+                  'placeholder="0 ~ 100" data-rule="required|number|min:0|max:100" data-label="平时分">' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>考试分<span class="req">*</span></label>' +
+                '<input type="number" name="exam_score" id="examInput" min="0" max="100" step="1" ' +
+                  'value="' + UI.esc(row.exam_score === null ? '' : row.exam_score) + '" ' +
+                  'placeholder="0 ~ 100" data-rule="required|number|min:0|max:100" data-label="考试分">' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>总评成绩</label>' +
+                '<input type="number" name="total_score" id="totalInput" min="0" max="100" step="1" ' +
+                  'value="' + UI.esc(row.total_score === null ? '' : row.total_score) + '" ' +
+                  'placeholder="自动计算" data-rule="number|min:0|max:100" data-label="总评成绩">' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>等级</label>' +
+                '<div id="levelPreview" style="height:36px;display:flex;align-items:center">' +
+                  UI.scoreTag(row.total_score) +
+                '</div>' +
+              '</div>' +
+            '</div>' +
+            '<div class="alert alert-info mt-16">' +
+              '总评默认按 平时分 × 40% + 考试分 × 60% 自动计算；如需手动指定，可直接修改总评成绩。' +
+            '</div>' +
+            '<div id="formAlert"></div>' +
+          '</form>';
+
+        var modal = UI.openModal({
+          title: row.has_grade ? '修改成绩' : '录入成绩',
+          body: body,
+          buttons: [
+            { text: '取消', className: 'btn-default' },
+            {
+              text: '保存成绩',
+              className: 'btn-primary',
+              autoClose: false,
+              onClick: function (close, btn) {
+                var form = document.getElementById('gradeForm');
+                var alertEl = document.getElementById('formAlert');
+                alertEl.innerHTML = '';
+                if (!UI.validateForm(form).valid) return false;
+
+                btn.disabled = true;
+                btn.textContent = '提交中…';
+                Api.saveGrade(row.id, {
+                  regular_score: form.elements.regular_score.value,
+                  exam_score: form.elements.exam_score.value,
+                  total_score: form.elements.total_score.value
+                }).then(function () {
+                  UI.toast('成绩已保存', 'success');
+                  close();
+                  load();
+                }).catch(function (err) {
+                  alertEl.innerHTML = '<div class="alert alert-danger mt-16">' + UI.esc(err.message) + '</div>';
+                  btn.disabled = false;
+                  btn.textContent = '保存成绩';
+                });
+                return false;
+              }
+            }
+          ]
+        });
+
+        // 自动计算总评 + 等级预览
+        var regularInput = document.getElementById('regularInput');
+        var examInput = document.getElementById('examInput');
+        var totalInput = document.getElementById('totalInput');
+        var levelPreview = document.getElementById('levelPreview');
+
+        function recalc() {
+          var r = parseFloat(regularInput.value);
+          var x = parseFloat(examInput.value);
+          if (isNaN(r) || isNaN(x)) {
+            levelPreview.innerHTML = UI.scoreTag(totalInput.value === '' ? null : totalInput.value);
+            return;
+          }
+          var total = Math.round(r * REGULAR_WEIGHT + x * EXAM_WEIGHT);
+          totalInput.value = total;
+          levelPreview.innerHTML = UI.scoreTag(total);
+        }
+
+        regularInput.addEventListener('input', recalc);
+        examInput.addEventListener('input', recalc);
+        totalInput.addEventListener('input', function () {
+          levelPreview.innerHTML = UI.scoreTag(totalInput.value === '' ? null : totalInput.value);
+        });
+
+        return modal;
+      }
+
+      tableBox.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-act="edit"]');
+        if (!btn) return;
+        var id = +btn.getAttribute('data-id');
+        if (currentRows[id]) openGradeForm(currentRows[id]);
+      });
+
+      document.getElementById('filterForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var min = document.getElementById('minScore').value;
+        var max = document.getElementById('maxScore').value;
+        if (min !== '' && max !== '' && Number(min) > Number(max)) {
+          UI.toast('最低分不能大于最高分', 'warning');
+          return;
+        }
+        state.page = 1;
+        load();
+      });
+
+      document.getElementById('resetBtn').addEventListener('click', function () {
+        document.getElementById('filterForm').reset();
+        state.page = 1;
+        load();
+      });
+
+      var timer = null;
+      document.getElementById('keyword').addEventListener('input', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () { state.page = 1; load(); }, 350);
+      });
+
+      // 支持从其他页面带参数跳转过来（如选课页的「成绩」按钮）
+      var q = new URLSearchParams(location.search);
+      var jumpStudentId = q.get('student_id');
+
+      loadOptions().then(function () {
+        if (jumpStudentId) loadByStudent(jumpStudentId);
+        else load();
+      }).catch(function (e) { UI.toast('初始化失败：' + e.message, 'error'); });
+
+      /* 从学生维度跳转时，直接列出该学生的全部成绩 */
+      function loadByStudent(studentId) {
+        UI.renderLoading(tableBox, '正在加载该学生的成绩…');
+        pagerBox.innerHTML = '';
+        Api.listGrades({ student_id: studentId, page: 1, page_size: 999 }).then(function (meta) {
+          document.getElementById('tableHint').innerHTML =
+            '按学生筛选，共 ' + meta.total + ' 条记录 · <a href="grades.html">查看全部成绩</a>';
+          renderGradeRows(meta.items, '该学生暂无成绩记录');
+        }).catch(function (e) {
+          UI.renderError(tableBox, e.message, function () { loadByStudent(studentId); });
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

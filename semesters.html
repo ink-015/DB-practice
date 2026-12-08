@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>学期管理 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <div class="breadcrumb">基础信息 / 学期管理</div>
+          <h1 class="page-title">学期管理</h1>
+          <p class="page-desc">维护学期代码、名称与起止日期，供选课记录使用。</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="addBtn">+ 新增学期</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">学期列表</h3>
+          <span class="text-muted" id="tableHint"></span>
+        </div>
+        <div class="card-body no-padding">
+          <div id="tableBox"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script>
+    (function () {
+      var ctx = Layout.init({ active: 'semesters', title: '学期管理' });
+      if (!ctx) return;
+
+      var tableBox = document.getElementById('tableBox');
+      var currentRows = {};
+
+      function load() {
+        UI.renderLoading(tableBox, '正在加载学期数据…');
+        Api.listSemesters().then(function (rows) {
+          document.getElementById('tableHint').textContent = '共 ' + rows.length + ' 个学期';
+          currentRows = {};
+          rows.forEach(function (r) { currentRows[r.id] = r; });
+          UI.renderTable(tableBox, [
+            { key: 'semester_no', title: '学期代码', className: 'mono', width: '140px' },
+            { key: 'name', title: '学期名称' },
+            { key: 'start_date', title: '开始日期', width: '120px', render: function (r) { return UI.fmtDate(r.start_date); } },
+            { key: 'end_date', title: '结束日期', width: '120px', render: function (r) { return UI.fmtDate(r.end_date); } },
+            {
+              key: 'is_current', title: '当前学期', align: 'center', width: '100px',
+              render: function (r) {
+                return r.is_current
+                  ? '<span class="tag tag-success">当前学期</span>'
+                  : '<span class="text-muted">—</span>';
+              }
+            },
+            {
+              key: 'enroll_count', title: '选课记录', align: 'center', width: '100px',
+              render: function (r) {
+                return r.enroll_count > 0
+                  ? '<span class="tag tag-primary">' + r.enroll_count + ' 条</span>'
+                  : '<span class="text-muted">0</span>';
+              }
+            },
+            {
+              key: 'op', title: '操作', align: 'center', className: 'actions',
+              render: function (r) {
+                return '<div class="btn-group">' +
+                  '<button class="btn btn-link" data-act="edit" data-id="' + r.id + '">编辑</button>' +
+                  '<button class="btn btn-link text-danger" data-act="delete" data-id="' + r.id + '">删除</button>' +
+                '</div>';
+              }
+            }
+          ], rows, { emptyTitle: '暂无学期数据' });
+        }).catch(function (e) { UI.renderError(tableBox, e.message, load); });
+      }
+
+      function formHtml(row) {
+        row = row || {};
+        return '<form id="semForm" novalidate><div class="form-grid">' +
+          '<div class="form-field"><label>学期代码<span class="req">*</span></label>' +
+            '<input type="text" name="semester_no" value="' + UI.esc(row.semester_no || '') + '" ' +
+            'placeholder="如 2026-2027-1" data-rule="required" data-label="学期代码"><div class="field-error"></div></div>' +
+          '<div class="form-field"><label>学期名称<span class="req">*</span></label>' +
+            '<input type="text" name="name" value="' + UI.esc(row.name || '') + '" ' +
+            'placeholder="如 2026-2027学年第一学期" data-rule="required" data-label="学期名称"><div class="field-error"></div></div>' +
+          '<div class="form-field"><label>开始日期</label>' +
+            '<input type="date" name="start_date" value="' + UI.esc((row.start_date || '').slice(0, 10)) + '"><div class="field-error"></div></div>' +
+          '<div class="form-field"><label>结束日期</label>' +
+            '<input type="date" name="end_date" value="' + UI.esc((row.end_date || '').slice(0, 10)) + '"><div class="field-error"></div></div>' +
+          '<div class="form-field full"><label>设为当前学期</label>' +
+            '<label style="display:inline-flex;align-items:center;gap:6px;height:36px;font-size:14px">' +
+              '<input type="checkbox" name="is_current" id="isCurrent"' + (row.is_current ? ' checked' : '') + '> ' +
+              '该学期作为系统默认学期' +
+            '</label></div>' +
+        '</div><div id="formAlert"></div></form>';
+      }
+
+      function openForm(row) {
+        var editing = !!row;
+        UI.openModal({
+          title: editing ? '编辑学期 - ' + row.name : '新增学期',
+          body: formHtml(row),
+          buttons: [
+            { text: '取消', className: 'btn-default' },
+            {
+              text: editing ? '保存修改' : '确认新增',
+              className: 'btn-primary',
+              autoClose: false,
+              onClick: function (close, btn) {
+                var form = document.getElementById('semForm');
+                var alertEl = document.getElementById('formAlert');
+                alertEl.innerHTML = '';
+                if (!UI.validateForm(form).valid) return false;
+
+                if (form.elements.start_date.value && form.elements.end_date.value &&
+                    form.elements.start_date.value > form.elements.end_date.value) {
+                  alertEl.innerHTML = '<div class="alert alert-danger mt-16">开始日期不能晚于结束日期</div>';
+                  return false;
+                }
+
+                var payload = {
+                  semester_no: form.elements.semester_no.value.trim(),
+                  name: form.elements.name.value.trim(),
+                  start_date: form.elements.start_date.value,
+                  end_date: form.elements.end_date.value,
+                  is_current: document.getElementById('isCurrent').checked ? 1 : 0
+                };
+
+                btn.disabled = true;
+                btn.textContent = '提交中…';
+                (editing ? Api.updateSemester(row.id, payload) : Api.createSemester(payload))
+                  .then(function () {
+                    UI.toast(editing ? '学期已更新' : '学期添加成功', 'success');
+                    close();
+                    load();
+                  })
+                  .catch(function (err) {
+                    alertEl.innerHTML = '<div class="alert alert-danger mt-16">' + UI.esc(err.message) + '</div>';
+                    btn.disabled = false;
+                    btn.textContent = editing ? '保存修改' : '确认新增';
+                  });
+                return false;
+              }
+            }
+          ]
+        });
+      }
+
+      tableBox.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        var id = +btn.getAttribute('data-id');
+        var row = currentRows[id];
+        if (btn.getAttribute('data-act') === 'edit') {
+          openForm(row);
+        } else {
+          UI.confirm({
+            title: '删除学期',
+            html: '确定要删除学期 <b>' + UI.esc(row.name) + '</b> 吗？<br>' +
+                  (row.enroll_count > 0
+                    ? '该学期已有 <b>' + row.enroll_count + '</b> 条选课记录，系统会拒绝删除。'
+                    : '此操作不可恢复。'),
+            okText: '确认删除',
+            danger: true
+          }).then(function (yes) {
+            if (!yes) return;
+            Api.deleteSemester(id).then(function () {
+              UI.toast('学期已删除', 'success');
+              load();
+            }).catch(function (err) { UI.toast(err.message, 'error'); });
+          });
+        }
+      });
+
+      document.getElementById('addBtn').addEventListener('click', function () { openForm(null); });
+      load();
+    })();
+  </script>
+</body>
+</html>

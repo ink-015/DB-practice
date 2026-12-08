@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>账户操作 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <div class="breadcrumb">数据与账户 / 账户操作</div>
+          <h1 class="page-title">账户操作</h1>
+          <p class="page-desc">查看当前登录状态、修改密码或退出登录。</p>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">当前登录信息</h3></div>
+          <div class="card-body">
+            <dl class="desc-list" id="userInfo">
+              <dt>账号</dt><dd id="uName">—</dd>
+              <dt>姓名</dt><dd id="uReal">—</dd>
+              <dt>登录状态</dt><dd><span class="tag tag-success">已登录</span></dd>
+              <dt>权限说明</dt><dd class="text-secondary">本系统不区分用户角色，所有账号功能一致</dd>
+            </dl>
+            <div class="form-actions">
+              <button type="button" class="btn btn-danger" id="logoutBtn2">退出登录</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><h3 class="card-title">修改密码</h3></div>
+          <div class="card-body">
+            <form id="pwdForm" novalidate>
+              <div class="form-field mb-8">
+                <label>当前密码<span class="req">*</span></label>
+                <input type="password" name="old_password" data-rule="required" data-label="当前密码">
+                <div class="field-error"></div>
+              </div>
+              <div class="form-field mb-8">
+                <label>新密码<span class="req">*</span></label>
+                <input type="password" name="new_password" placeholder="至少 6 个字符"
+                       data-rule="required|minlen:6" data-label="新密码">
+                <div class="field-error"></div>
+              </div>
+              <div class="form-field">
+                <label>确认新密码<span class="req">*</span></label>
+                <input type="password" name="confirm_password" data-rule="required|match:new_password" data-label="确认新密码">
+                <div class="field-error"></div>
+              </div>
+              <div id="pwdAlert"></div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary">保存修改</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">开发模式信息</h3></div>
+        <div class="card-body">
+          <div class="alert alert-warning mb-0" id="modeInfo"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script>
+    (function () {
+      var ctx = Layout.init({ active: 'account', title: '账户操作' });
+      if (!ctx) return;
+
+      var user = Api.getUser() || {};
+      document.getElementById('uName').textContent = user.username || '—';
+      document.getElementById('uReal').textContent = user.real_name || '—';
+
+      document.getElementById('modeInfo').innerHTML = Api.isMock()
+        ? '当前为<b>模拟数据模式</b>：所有页面使用浏览器内置数据，可完整演示增删改查与统计。<br>' +
+          '后端就绪后，把 <code>assets/js/config.js</code> 中的 <code>USE_MOCK</code> 改为 <code>false</code> 即可切换。<br>' +
+          '<a href="#" id="resetMock">点击此处重置模拟数据</a>（会清除你在演示中新增/修改的内容）'
+        : '当前已连接<b>真实后端</b>，数据来自 MySQL 数据库。';
+
+      var resetLink = document.getElementById('resetMock');
+      if (resetLink) {
+        resetLink.addEventListener('click', function (e) {
+          e.preventDefault();
+          UI.confirm({
+            title: '重置模拟数据',
+            message: '将清除演示过程中新增或修改的全部数据，恢复为初始状态。确定继续吗？',
+            okText: '确认重置',
+            danger: true
+          }).then(function (yes) {
+            if (!yes) return;
+            MockServer.reset();
+            UI.toast('模拟数据已重置', 'success');
+            setTimeout(function () { location.reload(); }, 700);
+          });
+        });
+      }
+
+      document.getElementById('logoutBtn2').addEventListener('click', function () {
+        document.getElementById('logoutBtn').click();
+      });
+
+      document.getElementById('pwdForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        var form = e.target;
+        var alertEl = document.getElementById('pwdAlert');
+        alertEl.innerHTML = '';
+        if (!UI.validateForm(form).valid) return;
+
+        if (Api.isMock()) {
+          alertEl.innerHTML = '<div class="alert alert-info mt-16">' +
+            '模拟数据模式下不保存密码修改。接入后端后由 <code>PUT /api/auth/password</code> 完成。' +
+            '</div>';
+          return;
+        }
+
+        Api.put('/auth/password', {
+          old_password: form.elements.old_password.value,
+          new_password: form.elements.new_password.value
+        }).then(function () {
+          UI.toast('密码修改成功', 'success');
+          form.reset();
+          UI.clearValidation(form);
+        }).catch(function (err) {
+          alertEl.innerHTML = '<div class="alert alert-danger mt-16">' + UI.esc(err.message) + '</div>';
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

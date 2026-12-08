@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>教师管理 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <div class="breadcrumb">基础信息 / 教师管理</div>
+          <h1 class="page-title">教师管理</h1>
+          <p class="page-desc">维护教师编号、姓名、职称、联系方式及所属学院。</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="addBtn">+ 新增教师</button>
+      </div>
+
+      <form class="filter-bar" id="filterForm">
+        <div class="form-field">
+          <label for="keyword">工号 / 姓名</label>
+          <input type="text" id="keyword" placeholder="输入教师编号或姓名">
+        </div>
+        <div class="form-field">
+          <label for="collegeFilter">所属学院</label>
+          <select id="collegeFilter"><option value="">全部学院</option></select>
+        </div>
+        <div class="btn-group">
+          <button type="submit" class="btn btn-primary">查询</button>
+          <button type="button" class="btn btn-default" id="resetBtn">重置</button>
+        </div>
+      </form>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">教师列表</h3>
+          <span class="text-muted" id="tableHint"></span>
+        </div>
+        <div class="card-body no-padding">
+          <div id="tableBox"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script>
+    (function () {
+      var ctx = Layout.init({ active: 'teachers', title: '教师管理' });
+      if (!ctx) return;
+
+      var tableBox = document.getElementById('tableBox');
+      var collegesCache = [];
+      var currentRows = {};
+
+      function loadOptions() {
+        return Api.listColleges().then(function (rows) {
+          collegesCache = rows;
+          UI.fillSelect(document.getElementById('collegeFilter'), rows, { placeholder: '全部学院' });
+        });
+      }
+
+      function load() {
+        UI.renderLoading(tableBox, '正在加载教师数据…');
+        Api.listTeachers({
+          keyword: document.getElementById('keyword').value.trim(),
+          college_id: document.getElementById('collegeFilter').value
+        }).then(function (rows) {
+          document.getElementById('tableHint').textContent = '共 ' + rows.length + ' 位教师';
+          currentRows = {};
+          rows.forEach(function (r) { currentRows[r.id] = r; });
+          UI.renderTable(tableBox, [
+            { key: 'teacher_no', title: '教师编号', className: 'mono', width: '110px' },
+            { key: 'name', title: '姓名', width: '90px' },
+            { key: 'gender', title: '性别', align: 'center', width: '56px' },
+            {
+              key: 'title', title: '职称', align: 'center', width: '90px',
+              render: function (r) {
+                var cls = r.title === '教授' ? 'tag-primary' : (r.title === '副教授' ? 'tag-success' : '');
+                return '<span class="tag ' + cls + '">' + UI.esc(r.title) + '</span>';
+              }
+            },
+            { key: 'college_name', title: '所属学院' },
+            { key: 'phone', title: '联系方式', className: 'mono' },
+            {
+              key: 'course_count', title: '授课门数', align: 'center', width: '90px',
+              render: function (r) {
+                return r.course_count > 0
+                  ? '<span class="tag tag-primary">' + r.course_count + ' 门</span>'
+                  : '<span class="text-muted">0</span>';
+              }
+            },
+            {
+              key: 'op', title: '操作', align: 'center', className: 'actions',
+              render: function (r) {
+                return '<div class="btn-group">' +
+                  '<button class="btn btn-link" data-act="edit" data-id="' + r.id + '">编辑</button>' +
+                  '<button class="btn btn-link text-danger" data-act="delete" data-id="' + r.id + '">删除</button>' +
+                '</div>';
+              }
+            }
+          ], rows, { emptyTitle: '没有符合条件的教师' });
+        }).catch(function (e) { UI.renderError(tableBox, e.message, load); });
+      }
+
+      function formHtml(row) {
+        row = row || {};
+        var cOpts = collegesCache.map(function (c) {
+          return '<option value="' + c.id + '"' + (row.college_id && +row.college_id === c.id ? ' selected' : '') + '>' +
+                 UI.esc(c.name) + '</option>';
+        }).join('');
+        var titles = ['教授', '副教授', '讲师', '助教'];
+
+        return '<form id="teacherForm" novalidate><div class="form-grid">' +
+          '<div class="form-field"><label>教师编号<span class="req">*</span></label>' +
+            '<input type="text" name="teacher_no" value="' + UI.esc(row.teacher_no || '') + '" ' +
+            'placeholder="如 T1009" data-rule="required" data-label="教师编号"><div class="field-error"></div></div>' +
+          '<div class="form-field"><label>姓名<span class="req">*</span></label>' +
+            '<input type="text" name="name" value="' + UI.esc(row.name || '') + '" ' +
+            'placeholder="请输入姓名" data-rule="required" data-label="姓名"><div class="field-error"></div></div>' +
+          '<div class="form-field"><label>性别</label><select name="gender">' +
+            '<option value="男"' + (row.gender === '女' ? '' : ' selected') + '>男</option>' +
+            '<option value="女"' + (row.gender === '女' ? ' selected' : '') + '>女</option>' +
+          '</select><div class="field-error"></div></div>' +
+          '<div class="form-field"><label>职称</label><select name="title">' +
+            titles.map(function (t) {
+              return '<option value="' + t + '"' + (row.title === t ? ' selected' : '') + '>' + t + '</option>';
+            }).join('') +
+          '</select><div class="field-error"></div></div>' +
+          '<div class="form-field"><label>联系方式</label>' +
+            '<input type="tel" name="phone" value="' + UI.esc(row.phone || '') + '" ' +
+            'placeholder="11 位手机号" data-rule="phone" data-label="联系方式"><div class="field-error"></div></div>' +
+          '<div class="form-field"><label>所属学院<span class="req">*</span></label>' +
+            '<select name="college_id" data-rule="required" data-label="所属学院">' +
+            '<option value="">请选择学院</option>' + cOpts + '</select><div class="field-error"></div></div>' +
+        '</div><div id="formAlert"></div></form>';
+      }
+
+      function openForm(row) {
+        var editing = !!row;
+        UI.openModal({
+          title: editing ? '编辑教师 - ' + row.name : '新增教师',
+          body: formHtml(row),
+          buttons: [
+            { text: '取消', className: 'btn-default' },
+            {
+              text: editing ? '保存修改' : '确认新增',
+              className: 'btn-primary',
+              autoClose: false,
+              onClick: function (close, btn) {
+                var form = document.getElementById('teacherForm');
+                var alertEl = document.getElementById('formAlert');
+                alertEl.innerHTML = '';
+                if (!UI.validateForm(form).valid) return false;
+
+                var payload = {
+                  teacher_no: form.elements.teacher_no.value.trim(),
+                  name: form.elements.name.value.trim(),
+                  gender: form.elements.gender.value,
+                  title: form.elements.title.value,
+                  phone: form.elements.phone.value.trim(),
+                  college_id: form.elements.college_id.value
+                };
+
+                btn.disabled = true;
+                btn.textContent = '提交中…';
+                (editing ? Api.updateTeacher(row.id, payload) : Api.createTeacher(payload))
+                  .then(function () {
+                    UI.toast(editing ? '教师信息已更新' : '教师添加成功', 'success');
+                    close();
+                    load();
+                  })
+                  .catch(function (err) {
+                    alertEl.innerHTML = '<div class="alert alert-danger mt-16">' + UI.esc(err.message) + '</div>';
+                    btn.disabled = false;
+                    btn.textContent = editing ? '保存修改' : '确认新增';
+                  });
+                return false;
+              }
+            }
+          ]
+        });
+      }
+
+      tableBox.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        var id = +btn.getAttribute('data-id');
+        var row = currentRows[id];
+        if (btn.getAttribute('data-act') === 'edit') {
+          openForm(row);
+        } else {
+          UI.confirm({
+            title: '删除教师',
+            html: '确定要删除教师 <b>' + UI.esc(row.name) + '</b> 吗？<br>' +
+                  (row.course_count > 0
+                    ? '该教师仍承担 <b>' + row.course_count + '</b> 门课程，系统会拒绝删除。'
+                    : '此操作不可恢复。'),
+            okText: '确认删除',
+            danger: true
+          }).then(function (yes) {
+            if (!yes) return;
+            Api.deleteTeacher(id).then(function () {
+              UI.toast('教师已删除', 'success');
+              load();
+            }).catch(function (err) { UI.toast(err.message, 'error'); });
+          });
+        }
+      });
+
+      document.getElementById('addBtn').addEventListener('click', function () { openForm(null); });
+      document.getElementById('filterForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        load();
+      });
+      document.getElementById('resetBtn').addEventListener('click', function () {
+        document.getElementById('filterForm').reset();
+        load();
+      });
+
+      var timer = null;
+      document.getElementById('keyword').addEventListener('input', function () {
+        clearTimeout(timer);
+        timer = setTimeout(load, 350);
+      });
+
+      loadOptions().then(load).catch(function (e) { UI.toast('初始化失败：' + e.message, 'error'); });
+    })();
+  </script>
+</body>
+</html>

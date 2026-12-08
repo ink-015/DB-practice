@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>学院 / 专业 / 班级 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <div class="breadcrumb">基础信息 / 学院 · 专业 · 班级</div>
+          <h1 class="page-title">组织信息管理</h1>
+          <p class="page-desc">维护学院、专业、班级三级组织结构及其上下级关系。</p>
+        </div>
+      </div>
+
+      <div class="tabs" id="tabs">
+        <button type="button" class="tab-btn active" data-tab="colleges">学院</button>
+        <button type="button" class="tab-btn" data-tab="majors">专业</button>
+        <button type="button" class="tab-btn" data-tab="classes">班级</button>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title" id="panelTitle">学院列表</h3>
+          <button type="button" class="btn btn-primary btn-sm" id="addBtn">+ 新增</button>
+        </div>
+        <div class="card-body no-padding">
+          <div id="tableBox"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script>
+    (function () {
+      var ctx = Layout.init({ active: 'org', title: '学院 / 专业 / 班级' });
+      if (!ctx) return;
+
+      var tableBox = document.getElementById('tableBox');
+      var currentTab = 'colleges';
+      var currentRows = {};
+      var collegesCache = [], majorsCache = [];
+
+      var TAB_CONFIG = {
+        colleges: { title: '学院列表', addText: '+ 新增学院', name: '学院' },
+        majors: { title: '专业列表', addText: '+ 新增专业', name: '专业' },
+        classes: { title: '班级列表', addText: '+ 新增班级', name: '班级' }
+      };
+
+      function refreshCaches() {
+        return Promise.all([Api.listColleges(), Api.listMajors()]).then(function (r) {
+          collegesCache = r[0];
+          majorsCache = r[1];
+        });
+      }
+
+      /* ---------- 各页签的表格列 ---------- */
+
+      var COLUMNS = {
+        colleges: function () {
+          return [
+            { key: 'college_no', title: '学院编号', className: 'mono', width: '120px' },
+            { key: 'name', title: '学院名称' },
+            {
+              key: 'major_count', title: '下设专业', align: 'center', width: '100px',
+              render: function (r) { return '<span class="tag tag-primary">' + r.major_count + ' 个</span>'; }
+            },
+            opColumn()
+          ];
+        },
+        majors: function () {
+          return [
+            { key: 'major_no', title: '专业编号', className: 'mono', width: '120px' },
+            { key: 'name', title: '专业名称' },
+            { key: 'college_name', title: '所属学院' },
+            {
+              key: 'class_count', title: '下设班级', align: 'center', width: '100px',
+              render: function (r) { return '<span class="tag tag-primary">' + r.class_count + ' 个</span>'; }
+            },
+            opColumn()
+          ];
+        },
+        classes: function () {
+          return [
+            { key: 'class_no', title: '班级编号', className: 'mono', width: '120px' },
+            { key: 'name', title: '班级名称' },
+            { key: 'college_name', title: '所属学院' },
+            { key: 'major_name', title: '所属专业' },
+            { key: 'grade_year', title: '年级', align: 'center', width: '80px' },
+            {
+              key: 'student_count', title: '学生数', align: 'center', width: '90px',
+              render: function (r) { return '<span class="tag tag-success">' + r.student_count + ' 人</span>'; }
+            },
+            opColumn()
+          ];
+        }
+      };
+
+      function opColumn() {
+        return {
+          key: 'op', title: '操作', align: 'center', className: 'actions',
+          render: function (r) {
+            return '<div class="btn-group">' +
+              '<button class="btn btn-link" data-act="edit" data-id="' + r.id + '">编辑</button>' +
+              '<button class="btn btn-link text-danger" data-act="delete" data-id="' + r.id + '">删除</button>' +
+            '</div>';
+          }
+        };
+      }
+
+      /* ---------- 加载 ---------- */
+
+      function load() {
+        UI.renderLoading(tableBox, '加载中…');
+        var req;
+        if (currentTab === 'colleges') req = Api.listColleges();
+        else if (currentTab === 'majors') req = Api.listMajors();
+        else req = Api.listClasses();
+
+        req.then(function (rows) {
+          currentRows = {};
+          rows.forEach(function (r) { currentRows[r.id] = r; });
+          UI.renderTable(tableBox, COLUMNS[currentTab](), rows, {
+            emptyTitle: '暂无' + TAB_CONFIG[currentTab].name + '数据'
+          });
+        }).catch(function (e) { UI.renderError(tableBox, e.message, load); });
+      }
+
+      /* ---------- 表单 ---------- */
+
+      function formHtml(tab, row) {
+        row = row || {};
+        if (tab === 'colleges') {
+          return '<form id="orgForm" novalidate><div class="form-grid">' +
+            field('college_no', '学院编号', row.college_no, '如 C04', 'required', true) +
+            field('name', '学院名称', row.name, '请输入学院名称', 'required', true) +
+          '</div><div id="formAlert"></div></form>';
+        }
+        if (tab === 'majors') {
+          var cOpts = collegesCache.map(function (c) {
+            return '<option value="' + c.id + '"' + (row.college_id && +row.college_id === c.id ? ' selected' : '') + '>' +
+                   UI.esc(c.name) + '</option>';
+          }).join('');
+          return '<form id="orgForm" novalidate><div class="form-grid">' +
+            field('major_no', '专业编号', row.major_no, '如 M0103', 'required', true) +
+            field('name', '专业名称', row.name, '请输入专业名称', 'required', true) +
+            '<div class="form-field full"><label>所属学院<span class="req">*</span></label>' +
+              '<select name="college_id" data-rule="required" data-label="所属学院">' +
+                '<option value="">请选择学院</option>' + cOpts + '</select>' +
+              '<div class="field-error"></div></div>' +
+          '</div><div id="formAlert"></div></form>';
+        }
+        var mOpts = majorsCache.map(function (m) {
+          return '<option value="' + m.id + '"' + (row.major_id && +row.major_id === m.id ? ' selected' : '') + '>' +
+                 UI.esc(m.college_name + ' / ' + m.name) + '</option>';
+        }).join('');
+        return '<form id="orgForm" novalidate><div class="form-grid">' +
+          field('class_no', '班级编号', row.class_no, '如 01012201', 'required', true) +
+          field('name', '班级名称', row.name, '如 软件2201班', 'required', true) +
+          '<div class="form-field"><label>所属专业<span class="req">*</span></label>' +
+            '<select name="major_id" data-rule="required" data-label="所属专业">' +
+              '<option value="">请选择专业</option>' + mOpts + '</select>' +
+            '<div class="field-error"></div></div>' +
+          field('grade_year', '年级', row.grade_year || 2022, '如 2022', 'required|number|min:2000|max:2100', false, 'number') +
+        '</div><div id="formAlert"></div></form>';
+      }
+
+      function field(name, label, value, placeholder, rule, required, type) {
+        return '<div class="form-field"><label>' + label + (required ? '<span class="req">*</span>' : '') + '</label>' +
+          '<input type="' + (type || 'text') + '" name="' + name + '" value="' + UI.esc(value === undefined || value === null ? '' : value) + '" ' +
+          'placeholder="' + UI.esc(placeholder) + '" data-rule="' + rule + '" data-label="' + label + '">' +
+          '<div class="field-error"></div></div>';
+      }
+
+      function openForm(row) {
+        var editing = !!row;
+        var cfg = TAB_CONFIG[currentTab];
+        UI.openModal({
+          title: (editing ? '编辑' : '新增') + cfg.name,
+          body: formHtml(currentTab, row),
+          buttons: [
+            { text: '取消', className: 'btn-default' },
+            {
+              text: editing ? '保存修改' : '确认新增',
+              className: 'btn-primary',
+              autoClose: false,
+              onClick: function (close, btn) {
+                var form = document.getElementById('orgForm');
+                var alertEl = document.getElementById('formAlert');
+                alertEl.innerHTML = '';
+                if (!UI.validateForm(form).valid) return false;
+
+                var payload = {};
+                Array.prototype.forEach.call(form.elements, function (el) {
+                  if (el.name) payload[el.name] = el.value.trim();
+                });
+
+                btn.disabled = true;
+                btn.textContent = '提交中…';
+
+                var req;
+                if (currentTab === 'colleges') {
+                  req = editing ? Api.updateCollege(row.id, payload) : Api.createCollege(payload);
+                } else if (currentTab === 'majors') {
+                  req = editing ? Api.updateMajor(row.id, payload) : Api.createMajor(payload);
+                } else {
+                  req = editing ? Api.updateClass(row.id, payload) : Api.createClass(payload);
+                }
+
+                req.then(function () {
+                  UI.toast(editing ? cfg.name + '已更新' : cfg.name + '添加成功', 'success');
+                  close();
+                  return refreshCaches();
+                }).then(load).catch(function (err) {
+                  alertEl.innerHTML = '<div class="alert alert-danger mt-16">' + UI.esc(err.message) + '</div>';
+                  btn.disabled = false;
+                  btn.textContent = editing ? '保存修改' : '确认新增';
+                });
+                return false;
+              }
+            }
+          ]
+        });
+      }
+
+      /* ---------- 删除 ---------- */
+
+      function remove(id) {
+        var row = currentRows[id];
+        var cfg = TAB_CONFIG[currentTab];
+        var name = row.name;
+        var req;
+        if (currentTab === 'colleges') req = Api.deleteCollege(id);
+        else if (currentTab === 'majors') req = Api.deleteMajor(id);
+        else req = Api.deleteClass(id);
+
+        UI.confirm({
+          title: '删除' + cfg.name,
+          html: '确定要删除' + cfg.name + ' <b>' + UI.esc(name) + '</b> 吗？<br>' +
+                '若存在下级组织或关联学生，系统会拒绝删除。',
+          okText: '确认删除',
+          danger: true
+        }).then(function (yes) {
+          if (!yes) return;
+          req.then(function () {
+            UI.toast(cfg.name + '已删除', 'success');
+            return refreshCaches();
+          }).then(load).catch(function (err) { UI.toast(err.message, 'error'); });
+        });
+      }
+
+      /* ---------- 事件 ---------- */
+
+      tableBox.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        var id = +btn.getAttribute('data-id');
+        if (btn.getAttribute('data-act') === 'edit') openForm(currentRows[id]);
+        else remove(id);
+      });
+
+      document.getElementById('addBtn').addEventListener('click', function () { openForm(null); });
+
+      document.getElementById('tabs').addEventListener('click', function (e) {
+        var btn = e.target.closest('.tab-btn');
+        if (!btn) return;
+        var tab = btn.getAttribute('data-tab');
+        if (tab === currentTab) return;
+        currentTab = tab;
+        UI.$$('.tab-btn').forEach(function (b) {
+          b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+        });
+        var cfg = TAB_CONFIG[tab];
+        document.getElementById('panelTitle').textContent = cfg.title;
+        document.getElementById('addBtn').textContent = cfg.addText;
+        load();
+      });
+
+      refreshCaches().then(load).catch(function (e) {
+        UI.toast('初始化失败：' + e.message, 'error');
+      });
+    })();
+  </script>
+</body>
+</html>

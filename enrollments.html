@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>选课管理 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <div class="breadcrumb">核心业务 / 选课管理</div>
+          <h1 class="page-title">选课管理</h1>
+          <p class="page-desc">为学生建立课程与学期的关联。同一学生在同一学期不能重复选择同一门课程。</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="addBtn">+ 新增选课</button>
+      </div>
+
+      <form class="filter-bar" id="filterForm">
+        <div class="form-field">
+          <label for="keyword">学号 / 姓名</label>
+          <input type="text" id="keyword" placeholder="输入学号或姓名">
+        </div>
+        <div class="form-field">
+          <label for="classFilter">班级</label>
+          <select id="classFilter"><option value="">全部班级</option></select>
+        </div>
+        <div class="form-field">
+          <label for="courseFilter">课程</label>
+          <select id="courseFilter"><option value="">全部课程</option></select>
+        </div>
+        <div class="form-field">
+          <label for="semesterFilter">学期</label>
+          <select id="semesterFilter"><option value="">全部学期</option></select>
+        </div>
+        <div class="btn-group">
+          <button type="submit" class="btn btn-primary">查询</button>
+          <button type="button" class="btn btn-default" id="resetBtn">重置</button>
+        </div>
+      </form>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">选课记录</h3>
+          <span class="text-muted" id="tableHint"></span>
+        </div>
+        <div class="card-body no-padding">
+          <div id="tableBox"></div>
+          <div id="pagerBox"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script>
+    (function () {
+      var ctx = Layout.init({ active: 'enrollments', title: '选课管理' });
+      if (!ctx) return;
+
+      var state = { page: 1, page_size: APP_CONFIG.PAGE_SIZE };
+      var tableBox = document.getElementById('tableBox');
+      var pagerBox = document.getElementById('pagerBox');
+      var currentRows = {};
+
+      var classesCache = [], coursesCache = [], semestersCache = [];
+
+      function loadOptions() {
+        return Promise.all([
+          Api.listClasses(),
+          Api.listCourses({ page: 1, page_size: 999 }),
+          Api.listSemesters()
+        ]).then(function (res) {
+          classesCache = res[0];
+          coursesCache = res[1].items;
+          semestersCache = res[2];
+          UI.fillSelect(document.getElementById('classFilter'), classesCache, { placeholder: '全部班级' });
+          UI.fillSelect(document.getElementById('courseFilter'), coursesCache, { placeholder: '全部课程' });
+          UI.fillSelect(document.getElementById('semesterFilter'), semestersCache, { placeholder: '全部学期' });
+        });
+      }
+
+      function load() {
+        UI.renderLoading(tableBox, '正在加载选课记录…');
+        pagerBox.innerHTML = '';
+        Api.listEnrollments({
+          page: state.page,
+          page_size: state.page_size,
+          keyword: document.getElementById('keyword').value.trim(),
+          class_id: document.getElementById('classFilter').value,
+          course_id: document.getElementById('courseFilter').value,
+          semester_id: document.getElementById('semesterFilter').value
+        }).then(function (meta) {
+          document.getElementById('tableHint').textContent = '共 ' + meta.total + ' 条记录';
+          currentRows = {};
+          meta.items.forEach(function (r) { currentRows[r.id] = r; });
+          UI.renderTable(tableBox, [
+            { key: 'student_no', title: '学号', className: 'mono', width: '110px' },
+            { key: 'student_name', title: '姓名', width: '90px' },
+            { key: 'class_name', title: '班级' },
+            { key: 'course_no', title: '课程编号', className: 'mono', width: '100px' },
+            { key: 'course_name', title: '课程名称' },
+            { key: 'credit', title: '学分', align: 'center', width: '64px' },
+            { key: 'semester_name', title: '学期', width: '180px' },
+            {
+              key: 'has_grade', title: '成绩', align: 'center', width: '90px',
+              render: function (r) {
+                return r.has_grade
+                  ? '<span class="tag tag-success">已录入 ' + r.total_score + '</span>'
+                  : '<span class="tag">未录入</span>';
+              }
+            },
+            {
+              key: 'op', title: '操作', align: 'center', className: 'actions',
+              render: function (r) {
+                return '<div class="btn-group">' +
+                  '<a class="btn btn-link" href="grades.html?student_id=' + r.student_id + '">成绩</a>' +
+                  '<button class="btn btn-link text-danger" data-act="delete" data-id="' + r.id + '">退课</button>' +
+                '</div>';
+              }
+            }
+          ], meta.items, { emptyTitle: '没有符合条件的选课记录' });
+          UI.renderPagination(pagerBox, meta, function (p) { state.page = p; load(); });
+        }).catch(function (e) { UI.renderError(tableBox, e.message, load); });
+      }
+
+      /* 新增选课弹窗：学生 / 课程 / 学期 三级选择 */
+      function openAdd() {
+        var classOpts = '<option value="">全部班级</option>' + classesCache.map(function (c) {
+          return '<option value="' + c.id + '">' + UI.esc(c.name) + '</option>';
+        }).join('');
+        var courseOpts = '<option value="">请选择课程</option>' + coursesCache.map(function (c) {
+          return '<option value="' + c.id + '">' + UI.esc(c.course_no + ' ' + c.name) + '</option>';
+        }).join('');
+        var semOpts = semestersCache.map(function (s) {
+          return '<option value="' + s.id + '"' + (s.is_current ? ' selected' : '') + '>' +
+                 UI.esc(s.name) + (s.is_current ? '（当前）' : '') + '</option>';
+        }).join('');
+
+        var body =
+          '<form id="enrollForm" novalidate">' +
+            '<div class="alert alert-info">同一学生在同一学期只能选一门课程一次，重复提交会被系统拒绝。</div>' +
+            '<div class="form-grid">' +
+              '<div class="form-field">' +
+                '<label>班级筛选</label>' +
+                '<select id="enrollClass">' + classOpts + '</select>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>学生<span class="req">*</span></label>' +
+                '<select name="student_id" id="enrollStudent" data-rule="required" data-label="学生">' +
+                  '<option value="">请先选择班级</option>' +
+                '</select>' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>课程<span class="req">*</span></label>' +
+                '<select name="course_id" data-rule="required" data-label="课程">' + courseOpts + '</select>' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+              '<div class="form-field">' +
+                '<label>学期<span class="req">*</span></label>' +
+                '<select name="semester_id" data-rule="required" data-label="学期">' + semOpts + '</select>' +
+                '<div class="field-error"></div>' +
+              '</div>' +
+            '</div>' +
+            '<div id="formAlert"></div>' +
+          '</form>';
+
+        var modal = UI.openModal({
+          title: '新增选课记录',
+          body: body,
+          buttons: [
+            { text: '取消', className: 'btn-default' },
+            {
+              text: '确认选课',
+              className: 'btn-primary',
+              autoClose: false,
+              onClick: function (close, btn) {
+                var form = document.getElementById('enrollForm');
+                var alertEl = document.getElementById('formAlert');
+                alertEl.innerHTML = '';
+                if (!UI.validateForm(form).valid) return false;
+
+                btn.disabled = true;
+                btn.textContent = '提交中…';
+                Api.createEnrollment({
+                  student_id: form.elements.student_id.value,
+                  course_id: form.elements.course_id.value,
+                  semester_id: form.elements.semester_id.value
+                }).then(function () {
+                  UI.toast('选课成功', 'success');
+                  close();
+                  load();
+                }).catch(function (err) {
+                  alertEl.innerHTML = '<div class="alert alert-danger mt-16">' + UI.esc(err.message) + '</div>';
+                  btn.disabled = false;
+                  btn.textContent = '确认选课';
+                });
+                return false;
+              }
+            }
+          ]
+        });
+
+        // 班级 -> 学生联动
+        var classSel = document.getElementById('enrollClass');
+        var studentSel = document.getElementById('enrollStudent');
+        classSel.addEventListener('change', function () {
+          studentSel.innerHTML = '<option value="">加载中…</option>';
+          Api.listStudents({ class_id: classSel.value, page: 1, page_size: 999 }).then(function (meta) {
+            var opts = '<option value="">请选择学生</option>' + meta.items.map(function (s) {
+              return '<option value="' + s.id + '">' + UI.esc(s.student_no + ' ' + s.name) + '</option>';
+            }).join('');
+            studentSel.innerHTML = opts;
+            if (!meta.items.length) {
+              studentSel.innerHTML = '<option value="">该班级暂无学生</option>';
+            }
+          });
+        });
+        return modal;
+      }
+
+      tableBox.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-act="delete"]');
+        if (!btn) return;
+        var id = +btn.getAttribute('data-id');
+        var row = currentRows[id];
+        UI.confirm({
+          title: '退课',
+          html: '确定要删除 <b>' + UI.esc(row.student_name) + '</b> 的选课记录<br>' +
+                '（' + UI.esc(row.course_name) + ' / ' + UI.esc(row.semester_name) + '）吗？' +
+                (row.has_grade ? '<br><span class="text-danger">该记录已录入成绩，需先删除成绩才能退课。</span>' : ''),
+          okText: '确认退课',
+          danger: true
+        }).then(function (yes) {
+          if (!yes) return;
+          Api.deleteEnrollment(id).then(function () {
+            UI.toast('选课记录已删除', 'success');
+            load();
+          }).catch(function (err) { UI.toast(err.message, 'error'); });
+        });
+      });
+
+      document.getElementById('addBtn').addEventListener('click', openAdd);
+
+      document.getElementById('filterForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        state.page = 1;
+        load();
+      });
+
+      document.getElementById('resetBtn').addEventListener('click', function () {
+        document.getElementById('filterForm').reset();
+        state.page = 1;
+        load();
+      });
+
+      var timer = null;
+      document.getElementById('keyword').addEventListener('input', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () { state.page = 1; load(); }, 350);
+      });
+
+      loadOptions().then(load).catch(function (e) { UI.toast('初始化失败：' + e.message, 'error'); });
+    })();
+  </script>
+</body>
+</html>

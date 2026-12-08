@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>课程管理 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div id="app">
+    <div class="page-content">
+      <div class="page-header">
+        <div>
+          <div class="breadcrumb">核心业务 / 课程管理</div>
+          <h1 class="page-title">课程管理</h1>
+          <p class="page-desc">维护课程编号、名称、学分、学时及授课教师。</p>
+        </div>
+        <button type="button" class="btn btn-primary" id="addBtn">+ 新增课程</button>
+      </div>
+
+      <form class="filter-bar" id="filterForm">
+        <div class="form-field">
+          <label for="keyword">课程编号 / 名称</label>
+          <input type="text" id="keyword" placeholder="输入课程编号或名称">
+        </div>
+        <div class="form-field">
+          <label for="teacherFilter">授课教师</label>
+          <select id="teacherFilter"><option value="">全部教师</option></select>
+        </div>
+        <div class="btn-group">
+          <button type="submit" class="btn btn-primary">查询</button>
+          <button type="button" class="btn btn-default" id="resetBtn">重置</button>
+        </div>
+      </form>
+
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">课程列表</h3>
+          <span class="text-muted" id="tableHint"></span>
+        </div>
+        <div class="card-body no-padding">
+          <div id="tableBox"></div>
+          <div id="pagerBox"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script src="assets/js/layout.js"></script>
+  <script>
+    (function () {
+      var ctx = Layout.init({ active: 'courses', title: '课程管理' });
+      if (!ctx) return;
+
+      var state = { page: 1, page_size: APP_CONFIG.PAGE_SIZE };
+      var tableBox = document.getElementById('tableBox');
+      var pagerBox = document.getElementById('pagerBox');
+      var teachersCache = [];
+      var currentRows = {};
+
+      function loadOptions() {
+        return Api.listTeachers().then(function (rows) {
+          teachersCache = rows;
+          UI.fillSelect(document.getElementById('teacherFilter'), rows, { placeholder: '全部教师' });
+        });
+      }
+
+      function load() {
+        UI.renderLoading(tableBox, '正在加载课程数据…');
+        pagerBox.innerHTML = '';
+        Api.listCourses({
+          page: state.page,
+          page_size: state.page_size,
+          keyword: document.getElementById('keyword').value.trim(),
+          teacher_id: document.getElementById('teacherFilter').value
+        }).then(function (meta) {
+          document.getElementById('tableHint').textContent = '共 ' + meta.total + ' 门课程';
+          currentRows = {};
+          meta.items.forEach(function (r) { currentRows[r.id] = r; });
+          UI.renderTable(tableBox, [
+            { key: 'course_no', title: '课程编号', className: 'mono', width: '110px' },
+            { key: 'name', title: '课程名称' },
+            { key: 'credit', title: '学分', align: 'center', width: '70px' },
+            { key: 'hours', title: '学时', align: 'center', width: '70px' },
+            { key: 'teacher_name', title: '授课教师', width: '110px' },
+            {
+              key: 'enroll_count', title: '选课人数', align: 'center', width: '90px',
+              render: function (r) {
+                return r.enroll_count > 0
+                  ? '<span class="tag tag-primary">' + r.enroll_count + ' 人</span>'
+                  : '<span class="text-muted">0</span>';
+              }
+            },
+            {
+              key: 'op', title: '操作', align: 'center', className: 'actions',
+              render: function (r) {
+                return '<div class="btn-group">' +
+                  '<button class="btn btn-link" data-act="edit" data-id="' + r.id + '">编辑</button>' +
+                  '<button class="btn btn-link text-danger" data-act="delete" data-id="' + r.id + '">删除</button>' +
+                '</div>';
+              }
+            }
+          ], meta.items, { emptyTitle: '没有符合条件的课程' });
+          UI.renderPagination(pagerBox, meta, function (p) { state.page = p; load(); });
+        }).catch(function (e) { UI.renderError(tableBox, e.message, load); });
+      }
+
+      function formHtml(row) {
+        row = row || {};
+        var tOpts = '<option value="">暂不指定</option>' + teachersCache.map(function (t) {
+          var sel = row.teacher_id && +row.teacher_id === t.id ? ' selected' : '';
+          return '<option value="' + t.id + '"' + sel + '>' + UI.esc(t.name + '（' + t.college_name + '）') + '</option>';
+        }).join('');
+
+        return '' +
+          '<form id="courseForm" novalidate><div class="form-grid">' +
+            '<div class="form-field">' +
+              '<label>课程编号<span class="req">*</span></label>' +
+              '<input type="text" name="course_no" value="' + UI.esc(row.course_no || '') + '" ' +
+                'placeholder="如 CS101" data-rule="required" data-label="课程编号">' +
+              '<div class="field-error"></div>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label>课程名称<span class="req">*</span></label>' +
+              '<input type="text" name="name" value="' + UI.esc(row.name || '') + '" ' +
+                'placeholder="请输入课程名称" data-rule="required" data-label="课程名称">' +
+              '<div class="field-error"></div>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label>学分<span class="req">*</span></label>' +
+              '<input type="number" name="credit" step="0.5" min="0.5" max="10" ' +
+                'value="' + UI.esc(row.credit || '') + '" placeholder="0.5 ~ 10" ' +
+                'data-rule="required|number|min:0.5|max:10" data-label="学分">' +
+              '<div class="field-error"></div>' +
+            '</div>' +
+            '<div class="form-field">' +
+              '<label>学时</label>' +
+              '<input type="number" name="hours" min="1" max="300" ' +
+                'value="' + UI.esc(row.hours || '') + '" placeholder="如 48" data-rule="number|min:1|max:300" data-label="学时">' +
+              '<div class="field-error"></div>' +
+            '</div>' +
+            '<div class="form-field full">' +
+              '<label>授课教师</label>' +
+              '<select name="teacher_id">' + tOpts + '</select>' +
+              '<div class="field-error"></div>' +
+            '</div>' +
+          '</div><div id="formAlert"></div></form>';
+      }
+
+      function openForm(row) {
+        var editing = !!row;
+        UI.openModal({
+          title: editing ? '编辑课程 - ' + row.name : '新增课程',
+          body: formHtml(row),
+          buttons: [
+            { text: '取消', className: 'btn-default' },
+            {
+              text: editing ? '保存修改' : '确认新增',
+              className: 'btn-primary',
+              autoClose: false,
+              onClick: function (close, btn) {
+                var form = document.getElementById('courseForm');
+                var alertEl = document.getElementById('formAlert');
+                alertEl.innerHTML = '';
+                if (!UI.validateForm(form).valid) return false;
+
+                var payload = {
+                  course_no: form.elements.course_no.value.trim(),
+                  name: form.elements.name.value.trim(),
+                  credit: form.elements.credit.value,
+                  hours: form.elements.hours.value,
+                  teacher_id: form.elements.teacher_id.value || null
+                };
+
+                btn.disabled = true;
+                btn.textContent = '提交中…';
+                (editing ? Api.updateCourse(row.id, payload) : Api.createCourse(payload))
+                  .then(function () {
+                    UI.toast(editing ? '课程已更新' : '课程添加成功', 'success');
+                    close();
+                    load();
+                  })
+                  .catch(function (err) {
+                    alertEl.innerHTML = '<div class="alert alert-danger mt-16">' + UI.esc(err.message) + '</div>';
+                    btn.disabled = false;
+                    btn.textContent = editing ? '保存修改' : '确认新增';
+                  });
+                return false;
+              }
+            }
+          ]
+        });
+      }
+
+      tableBox.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        var id = +btn.getAttribute('data-id');
+        var row = currentRows[id];
+        if (btn.getAttribute('data-act') === 'edit') {
+          openForm(row);
+        } else {
+          UI.confirm({
+            title: '删除课程',
+            html: '确定要删除课程 <b>' + UI.esc(row.name) + '</b> 吗？<br>' +
+                  (row.enroll_count > 0
+                    ? '该课程已有 <b>' + row.enroll_count + '</b> 条选课记录，系统将拒绝删除。'
+                    : '此操作不可恢复。'),
+            okText: '确认删除',
+            danger: true
+          }).then(function (yes) {
+            if (!yes) return;
+            Api.deleteCourse(id).then(function () {
+              UI.toast('课程已删除', 'success');
+              load();
+            }).catch(function (err) { UI.toast(err.message, 'error'); });
+          });
+        }
+      });
+
+      document.getElementById('addBtn').addEventListener('click', function () { openForm(null); });
+
+      document.getElementById('filterForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        state.page = 1;
+        load();
+      });
+
+      document.getElementById('resetBtn').addEventListener('click', function () {
+        document.getElementById('filterForm').reset();
+        state.page = 1;
+        load();
+      });
+
+      var timer = null;
+      document.getElementById('keyword').addEventListener('input', function () {
+        clearTimeout(timer);
+        timer = setTimeout(function () { state.page = 1; load(); }, 350);
+      });
+
+      loadOptions().then(load).catch(function (e) { UI.toast('初始化失败：' + e.message, 'error'); });
+    })();
+  </script>
+</body>
+</html>

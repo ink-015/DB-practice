@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>注册 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+</head>
+<body>
+  <div class="auth-page">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="logo-lg">学</div>
+        <h1>注册新账号</h1>
+        <p>填写以下信息创建系统账号</p>
+      </div>
+
+      <div id="formAlert"></div>
+
+      <form class="auth-form" id="registerForm" novalidate>
+        <div class="form-field">
+          <label for="username">账号<span class="req">*</span></label>
+          <input type="text" id="username" name="username" placeholder="3~20 个字符"
+                 autocomplete="username" data-rule="required|minlen:3" data-label="账号">
+          <div class="field-error"></div>
+        </div>
+
+        <div class="form-field">
+          <label for="real_name">姓名</label>
+          <input type="text" id="real_name" name="real_name" placeholder="用于界面显示，可不填">
+          <div class="field-error"></div>
+        </div>
+
+        <div class="form-field">
+          <label for="password">密码<span class="req">*</span></label>
+          <input type="password" id="password" name="password" placeholder="至少 6 个字符"
+                 autocomplete="new-password" data-rule="required|minlen:6" data-label="密码">
+          <div class="field-error"></div>
+        </div>
+
+        <div class="form-field">
+          <label for="confirmPassword">确认密码<span class="req">*</span></label>
+          <input type="password" id="confirmPassword" name="confirmPassword" placeholder="请再次输入密码"
+                 autocomplete="new-password" data-rule="required|match:password" data-label="确认密码">
+          <div class="field-error"></div>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block" id="submitBtn">注 册</button>
+      </form>
+
+      <div class="auth-switch">已有账号？<a href="login.html">返回登录</a></div>
+    </div>
+  </div>
+
+  <script src="assets/js/config.js"></script>
+  <script src="assets/js/mock-data.js"></script>
+  <script src="assets/js/mock-server.js"></script>
+  <script src="assets/js/api.js"></script>
+  <script src="assets/js/ui.js"></script>
+  <script>
+    (function () {
+      var form = document.getElementById('registerForm');
+      var alertBox = document.getElementById('formAlert');
+      var submitBtn = document.getElementById('submitBtn');
+
+      function showAlert(msg, type) {
+        alertBox.innerHTML = msg ? '<div class="alert alert-' + (type || 'danger') + '">' + UI.esc(msg) + '</div>' : '';
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        showAlert('');
+        var check = UI.validateForm(form);
+        if (!check.valid) return;
+
+        submitBtn.disabled = true;
+        submitBtn.textContent = '提交中…';
+
+        Api.register({
+          username: document.getElementById('username').value.trim(),
+          real_name: document.getElementById('real_name').value.trim(),
+          password: document.getElementById('password').value
+        }).then(function () {
+          showAlert('注册成功，正在跳转到登录页…', 'success');
+          setTimeout(function () { location.href = 'login.html'; }, 900);
+        }).catch(function (err) {
+          showAlert(err.message || '注册失败，请重试');
+          submitBtn.disabled = false;
+          submitBtn.textContent = '注 册';
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>页面低保真草图 - 学生管理系统</title>
+  <link rel="stylesheet" href="assets/css/app.css">
+  <style>
+    body { background: #f8fafc; }
+    .wf-page {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .wf-title {
+      font-size: 15px;
+      font-weight: 600;
+      margin: 0 0 4px;
+    }
+    .wf-note {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin: 0 0 16px;
+    }
+    /* 草图线框 */
+    .wire {
+      border: 1.5px solid #94a3b8;
+      border-radius: 4px;
+      background: #fff;
+      font-family: var(--font);
+      overflow: hidden;
+    }
+    .wire * { box-sizing: border-box; }
+    .wire-box {
+      border: 1.5px dashed #94a3b8;
+      background: #f8fafc;
+      color: #64748b;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 3px;
+    }
+    .wire-label { color: #64748b; font-size: 12px; }
+    .wire-strong { color: #334155; font-weight: 600; font-size: 12.5px; }
+    .wire-line { height: 1.5px; background: #cbd5e1; }
+    .wire-btn {
+      border: 1.5px solid #475569;
+      border-radius: 3px;
+      padding: 4px 12px;
+      font-size: 12px;
+      color: #334155;
+      background: #fff;
+      display: inline-block;
+    }
+    .wire-btn.primary { background: #64748b; color: #fff; border-color: #64748b; }
+    .wire-input {
+      border: 1.5px solid #94a3b8;
+      border-radius: 3px;
+      height: 28px;
+      background: #fff;
+    }
+    .wire-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .wire-table th, .wire-table td {
+      border: 1.5px solid #cbd5e1;
+      padding: 7px 8px;
+      text-align: left;
+      color: #64748b;
+    }
+    .wire-table th { background: #f1f5f9; color: #475569; }
+    .anno {
+      display: inline-block;
+      background: #fef3c7;
+      border: 1px solid #fcd34d;
+      color: #92400e;
+      font-size: 11.5px;
+      padding: 1px 6px;
+      border-radius: 3px;
+      margin-left: 6px;
+    }
+    .legend-list {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      line-height: 1.9;
+      margin: 12px 0 0;
+      padding-left: 18px;
+    }
+    .layout-diagram {
+      display: grid;
+      grid-template-columns: 160px 1fr;
+      grid-template-rows: 44px 1fr;
+      gap: 0;
+      height: 240px;
+      border: 1.5px solid #94a3b8;
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .layout-diagram > div { border: 1.5px dashed #cbd5e1; display: flex; align-items: center; justify-content: center; color: #64748b; font-size: 12px; }
+    .ld-brand { background: #e2e8f0; }
+    .ld-nav { background: #f1f5f9; }
+    .ld-top { background: #f8fafc; }
+    .ld-main { background: #fff; }
+  </style>
+</head>
+<body style="padding:28px;max-width:1100px;margin:0 auto">
+  <div style="margin-bottom:24px">
+    <h1 style="margin:0 0 6px;font-size:22px">页面低保真草图</h1>
+    <p style="margin:0;color:var(--text-secondary);font-size:13.5px">
+      学生管理系统 · 前端（成员C）第一轮交付物 · 对应《说明书》6.1「画出登录页、首页、学生管理页、成绩管理页的低保真草图；确定统一布局」
+    </p>
+    <div class="alert alert-info" style="margin-top:14px">
+      <b>小组已确认的三项决定：</b>
+      ① 前后端分离（前端为独立静态站点，只调 JSON 接口）；
+      ② 不区分用户，所有账户功能一致（导航菜单对所有登录账号完全相同，无角色字段）；
+      ③ 首版包含学院、专业、班级、教师管理（说明书第 9 部分第四问）。
+    </div>
+    <p style="margin:10px 0 0">
+      <a class="btn btn-primary btn-sm" href="login.html">查看已实现页面</a>
+      <a class="btn btn-default btn-sm" href="docs/API接口约定.md">接口约定文档</a>
+    </p>
+  </div>
+
+  <!-- 统一布局 -->
+  <div class="wf-page">
+    <h2 class="wf-title">0. 统一布局（所有管理页面共用）</h2>
+    <p class="wf-note">采用常见后台管理系统布局：左侧导航栏 + 顶部系统名称与当前用户 + 右侧内容区。</p>
+    <div class="layout-diagram">
+      <div class="ld-brand">系统名称 / Logo</div>
+      <div class="ld-top">页面标题 ········ 当前用户 | 退出登录</div>
+      <div class="ld-nav">导航菜单<br>（分组）</div>
+      <div class="ld-main">内容区：查询条件 → 数据表格 / 图表 → 分页</div>
+    </div>
+    <ul class="legend-list">
+      <li><b>左侧导航</b>：与《说明书》2.2 的 7 个菜单一致，按「概览 / 核心业务 / 基础信息 / 数据与账户」分组，当前页高亮。</li>
+      <li><b>顶部栏</b>：显示当前页面标题、登录用户头像与姓名、退出登录按钮。</li>
+      <li><b>内容区</b>：统一为「页面标题 + 操作按钮 → 查询条件区 → 数据表格 → 分页器」的结构。</li>
+      <li><b>视觉规范</b>：主色蓝 <code>#2563eb</code>，成功绿、警告橙、危险红；卡片圆角 8px，表格斑马悬停。</li>
+    </ul>
+  </div>
+
+  <!-- 1 登录页 -->
+  <div class="wf-page">
+    <h2 class="wf-title">1. 登录页 <span class="anno">说明书 3.1 登录页</span></h2>
+    <p class="wf-note">居中卡片式布局，渐变背景。错误提示显示在表单上方，字段级错误显示在输入框下方。</p>
+    <div style="display:flex;justify-content:center;background:linear-gradient(135deg,#cbd5e1,#e2e8f0);padding:26px;border-radius:6px">
+      <div class="wire" style="width:340px;padding:24px">
+        <div style="text-align:center;margin-bottom:18px">
+          <div class="wire-box" style="width:44px;height:44px;margin:0 auto 10px">Logo</div>
+          <div class="wire-strong" style="font-size:15px">学生管理系统</div>
+          <div class="wire-label">请使用您的账号登录</div>
+        </div>
+        <div class="wire-box" style="height:30px;margin-bottom:12px;background:#fee2e2;border-color:#fca5a5;color:#991b1b">
+          错误提示区（账号或密码错误）
+        </div>
+        <div style="margin-bottom:10px">
+          <div class="wire-label" style="margin-bottom:4px">账号 *</div>
+          <div class="wire-input"></div>
+          <div class="wire-label" style="font-size:11px;margin-top:2px;color:#dc2626">字段级错误</div>
+        </div>
+        <div style="margin-bottom:10px">
+          <div class="wire-label" style="margin-bottom:4px">密码 *</div>
+          <div class="wire-input"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px">
+          <span class="wire-label">☐ 记住账号</span>
+          <span class="wire-label">没有账号？去注册</span>
+        </div>
+        <div class="wire-btn primary" style="width:100%;text-align:center;padding:8px">登 录</div>
+        <div class="wire-label" style="text-align:center;margin-top:12px;font-size:11px">
+          注册页结构相同，增加「姓名」「确认密码」
+        </div>
+      </div>
+    </div>
+    <ul class="legend-list">
+      <li>必填校验：账号、密码为空时在输入框下方提示，不发请求。</li>
+      <li>登录失败（账号或密码错误）：表单上方出现红色提示条，密码框保留可重新输入。</li>
+      <li>登录成功：提示后跳转首页；支持 <code>?redirect=</code> 回到原访问页面。</li>
+    </ul>
+  </div>
+
+  <!-- 2 首页 -->
+  <div class="wf-page">
+    <h2 class="wf-title">2. 首页 <span class="anno">说明书 3.1 首页</span></h2>
+    <p class="wf-note">统计数字卡片 + 两行图表区。全部数据来自统计接口，不写死。</p>
+    <div class="wire">
+      <div style="display:flex;height:30px;border-bottom:1.5px solid #cbd5e1">
+        <div class="wire-box" style="width:130px;border:none;border-right:1.5px solid #cbd5e1;background:#e2e8f0">系统名称</div>
+        <div style="flex:1;display:flex;align-items:center;justify-content:space-between;padding:0 12px">
+          <span class="wire-strong">首页</span>
+          <span class="wire-label">👤 用户名 | 退出登录</span>
+        </div>
+      </div>
+      <div style="display:flex">
+        <div style="width:130px;border-right:1.5px solid #cbd5e1;padding:10px;background:#f1f5f9">
+          <div class="wire-label" style="margin-bottom:6px">概览</div>
+          <div class="wire-box" style="height:26px;margin-bottom:8px;background:#cbd5e1;color:#334155">首页（当前）</div>
+          <div class="wire-label" style="margin:10px 0 6px">核心业务</div>
+          <div class="wire-box" style="height:24px;margin-bottom:5px">学生管理</div>
+          <div class="wire-box" style="height:24px;margin-bottom:5px">课程管理</div>
+          <div class="wire-box" style="height:24px;margin-bottom:5px">选课管理</div>
+          <div class="wire-box" style="height:24px;margin-bottom:5px">成绩管理</div>
+          <div class="wire-label" style="margin:10px 0 6px">基础信息</div>
+          <div class="wire-box" style="height:24px;margin-bottom:5px">学院/专业/班级</div>
+          <div class="wire-box" style="height:24px;margin-bottom:5px">教师管理</div>
+          <div class="wire-box" style="height:24px;margin-bottom:5px">学期管理</div>
+          <div class="wire-label" style="margin:10px 0 6px">数据与账户</div>
+          <div class="wire-box" style="height:24px;margin-bottom:5px">统计分析</div>
+          <div class="wire-box" style="height:24px">账户操作</div>
+        </div>
+        <div style="flex:1;padding:14px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+            <div>
+              <div class="wire-strong" style="font-size:14px">欢迎回来，用户名</div>
+              <div class="wire-label">当前学期：2025-2026学年第一学期</div>
+            </div>
+            <div>
+              <span class="wire-btn">学生管理</span>
+              <span class="wire-btn primary">成绩管理</span>
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin-bottom:12px">
+            <div class="wire-box" style="height:56px;flex-direction:column">学生总数<br><b>—</b></div>
+            <div class="wire-box" style="height:56px;flex-direction:column">班级数<br><b>—</b></div>
+            <div class="wire-box" style="height:56px;flex-direction:column">课程数<br><b>—</b></div>
+            <div class="wire-box" style="height:56px;flex-direction:column">选课记录<br><b>—</b></div>
+            <div class="wire-box" style="height:56px;flex-direction:column">平均总评<br><b>—</b></div>
+            <div class="wire-box" style="height:56px;flex-direction:column">及格率<br><b>—</b></div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px">
+            <div class="wire-box" style="height:120px;flex-direction:column">各学院学生人数<br>（柱状图）</div>
+            <div class="wire-box" style="height:120px;flex-direction:column">成绩分段分布<br>（环形图）</div>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div class="wire-box" style="height:120px;flex-direction:column">课程平均分排行<br>（横向条形图）</div>
+            <div class="wire-box" style="height:120px;flex-direction:column">成绩排名 Top 10<br>（表格）</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <ul class="legend-list">
+      <li>6 个数字卡片对应 <code>GET /api/stats/overview</code> 的返回值。</li>
+      <li>每个图表卡片右上角有「查看详情 →」，跳转到统计分析页。</li>
+      <li>图表使用纯 SVG / CSS 绘制，无第三方库依赖，离线演示可用。</li>
+    </ul>
+  </div>
+
+  <!-- 3 学生管理页 -->
+  <div class="wf-page">
+    <h2 class="wf-title">3. 学生管理页 <span class="anno">说明书 3.1 学生管理页</span></h2>
+    <p class="wf-note">查询区 + 表格 + 操作列。新增/编辑使用弹窗表单，删除使用确认框。</p>
+    <div class="wire" style="padding:14px">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px">
+        <div>
+          <div class="wire-label">核心业务 / 学生管理</div>
+          <div class="wire-strong" style="font-size:15px">学生管理</div>
+          <div class="wire-label">维护学生基本资料，支持按学号、姓名、班级查询</div>
+        </div>
+        <span class="wire-btn primary">+ 新增学生</span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-end;padding:10px;border:1.5px solid #cbd5e1;border-radius:3px;margin-bottom:12px;background:#f8fafc">
+        <div style="flex:1"><div class="wire-label">学号/姓名</div><div class="wire-input"></div></div>
+        <div style="width:100px"><div class="wire-label">学院</div><div class="wire-input"></div></div>
+        <div style="width:100px"><div class="wire-label">专业</div><div class="wire-input"></div></div>
+        <div style="width:100px"><div class="wire-label">班级</div><div class="wire-input"></div></div>
+        <div style="width:70px"><div class="wire-label">性别</div><div class="wire-input"></div></div>
+        <span class="wire-btn primary">查询</span>
+        <span class="wire-btn">重置</span>
+      </div>
+      <table class="wire-table">
+        <thead>
+          <tr>
+            <th>学号</th><th>姓名</th><th>性别</th><th>学院</th><th>专业</th>
+            <th>班级</th><th>联系方式</th><th>选课数</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>20220101</td><td>张三</td><td>男</td><td>计算机学院</td><td>软件工程</td><td>软件2201班</td><td>138…</td><td>4</td><td>编辑 · 删除</td></tr>
+          <tr><td>20220102</td><td>李四</td><td>女</td><td>计算机学院</td><td>软件工程</td><td>软件2201班</td><td>139…</td><td>3</td><td>编辑 · 删除</td></tr>
+          <tr><td colspan="9" style="text-align:center;color:#94a3b8">…… 共 N 条，每页 10 条 ……</td></tr>
+        </tbody>
+      </table>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+        <span class="wire-label">共 58 条，显示第 1~10 条</span>
+        <span class="wire-label">首页 上一页 [1] 2 3 4 5 下一页 末页</span>
+      </div>
+    </div>
+    <ul class="legend-list">
+      <li><b>查询</b>：学号/姓名关键词（输入即查询，防抖 350ms）、学院→专业→班级三级联动、性别。</li>
+      <li><b>新增/编辑弹窗</b>：学号*、姓名*、性别、联系方式（手机号格式校验）、所属班级*、入学日期、状态。</li>
+      <li><b>删除</b>：先弹确认框；若该学生已有选课记录，后端返回 409，前端二次确认是否连同记录一起删除。</li>
+      <li><b>提示</b>：学号重复、必填为空、手机号格式错误等，均在对应输入框下方红字提示。</li>
+    </ul>
+  </div>
+
+  <!-- 4 成绩管理页 -->
+  <div class="wf-page">
+    <h2 class="wf-title">4. 成绩管理页 <span class="anno">说明书 3.1 成绩管理页</span></h2>
+    <p class="wf-note">多条件筛选 + 成绩列表 + 录入/修改弹窗（自动计算总评）。</p>
+    <div class="wire" style="padding:14px">
+      <div style="margin-bottom:12px">
+        <div class="wire-label">核心业务 / 成绩管理</div>
+        <div class="wire-strong" style="font-size:15px">成绩管理</div>
+        <div class="wire-label">总评 = 平时分 × 40% + 考试分 × 60%，分数范围 0~100</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:flex-end;padding:10px;border:1.5px solid #cbd5e1;border-radius:3px;margin-bottom:12px;background:#f8fafc;flex-wrap:wrap">
+        <div style="width:110px"><div class="wire-label">学号/姓名</div><div class="wire-input"></div></div>
+        <div style="width:100px"><div class="wire-label">班级</div><div class="wire-input"></div></div>
+        <div style="width:100px"><div class="wire-label">课程</div><div class="wire-input"></div></div>
+        <div style="width:110px"><div class="wire-label">学期</div><div class="wire-input"></div></div>
+        <div style="width:90px"><div class="wire-label">录入状态</div><div class="wire-input"></div></div>
+        <div style="width:70px"><div class="wire-label">最低分</div><div class="wire-input"></div></div>
+        <div style="width:70px"><div class="wire-label">最高分</div><div class="wire-input"></div></div>
+        <span class="wire-btn primary">查询</span>
+        <span class="wire-btn">重置</span>
+      </div>
+      <table class="wire-table">
+        <thead>
+          <tr>
+            <th>学号</th><th>姓名</th><th>班级</th><th>课程</th><th>学期</th>
+            <th>平时分</th><th>考试分</th><th>总评</th><th>等级</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>20220101</td><td>张三</td><td>软件2201班</td><td>数据库系统原理</td><td>2025-2026-1</td><td>88</td><td>92</td><td><b>90</b></td><td>优秀</td><td>修改成绩</td></tr>
+          <tr><td>20220102</td><td>李四</td><td>软件2201班</td><td>数据结构与算法</td><td>2025-2026-1</td><td>62</td><td>55</td><td><b>58</b></td><td>不及格</td><td>修改成绩</td></tr>
+          <tr><td>20220103</td><td>王五</td><td>软件2202班</td><td>计算机网络</td><td>2025-2026-1</td><td>—</td><td>—</td><td>—</td><td>未录入</td><td>录入成绩</td></tr>
+        </tbody>
+      </table>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px">
+        <span class="wire-label">共 212 条，显示第 1~10 条</span>
+        <span class="wire-label">首页 上一页 [1] 2 3 … 下一页 末页</span>
+      </div>
+    </div>
+
+    <div style="margin-top:16px">
+      <div class="wire-strong" style="margin-bottom:8px">录入 / 修改成绩弹窗</div>
+      <div class="wire" style="padding:16px;max-width:560px">
+        <div class="wire-box" style="height:70px;margin-bottom:12px;flex-direction:column">
+          学生 / 班级 / 课程 / 学期（只读信息）
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div><div class="wire-label">平时分 *（0~100）</div><div class="wire-input"></div></div>
+          <div><div class="wire-label">考试分 *（0~100）</div><div class="wire-input"></div></div>
+          <div><div class="wire-label">总评成绩（自动计算，可改）</div><div class="wire-input"></div></div>
+          <div><div class="wire-label">等级</div><div class="wire-box" style="height:28px">优秀</div></div>
+        </div>
+        <div class="wire-box" style="height:32px;margin-top:12px;background:#eff6ff;border-color:#bfdbfe;color:#1e40af">
+          提示：总评按 40% / 60% 自动计算
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+          <span class="wire-btn">取消</span>
+          <span class="wire-btn primary">保存成绩</span>
+        </div>
+      </div>
+    </div>
+    <ul class="legend-list">
+      <li><b>筛选</b>：学号/姓名、班级、课程、学期、录入状态（已录/未录）、分数区间；最低分大于最高分时给出提示。</li>
+      <li><b>成绩校验</b>：平时分、考试分必填且在 0~100 之间；超出范围时字段下方红字提示。</li>
+      <li><b>总评</b>：输入平时分或考试分时自动按 40%/60% 计算，也可手动修改。</li>
+      <li><b>等级</b>：90+ 优秀、80~89 良好、60~79 及格、&lt;60 不及格，用不同颜色标签区分。</li>
+    </ul>
+  </div>
+
+  <div class="wf-page" style="background:#f8fafc">
+    <h2 class="wf-title">其余页面（沿用同一布局）</h2>
+    <ul class="legend-list">
+      <li><b>课程管理页</b>：课程编号/名称查询、授课教师筛选；新增/编辑/删除；显示选课人数。</li>
+      <li><b>选课管理页</b>：学生、课程、学期筛选；新增选课（班级→学生联动）；重复选课由后端拒绝并提示；退课时校验是否已录成绩。</li>
+      <li><b>学院/专业/班级页</b>：页签切换三级组织；维护上下级关系；删除时校验下级组织或关联学生。</li>
+      <li><b>教师管理页 / 学期管理页</b>：常规列表 + 增删改查；删除时校验关联课程或选课记录。</li>
+      <li><b>统计分析页</b>：全局筛选（学期/班级/课程）+ 关键指标 + 基础统计（人数分布，可切换学院/专业/班级）+ 特色分析①成绩分段分布 + 特色分析②课程平均分比较 + 成绩排名。</li>
+      <li><b>账户操作页</b>：当前登录信息、修改密码、退出登录；模拟模式下可重置演示数据。</li>
+    </ul>
+  </div>
+</body>
+</html>
